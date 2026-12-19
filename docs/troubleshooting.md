@@ -1,0 +1,52 @@
+# Troubleshooting
+
+## No sound
+
+- Press **Start the studio**. Browsers only allow audio after a click or tap.
+- On iPhone and iPad, turn off silent mode (the switch on the side), or use headphones.
+- Check that the track is on (its number button is lit) and not muted by a solo on another track.
+
+## Crackles or dropouts
+
+- Close other heavy tabs and apps.
+- Lower the number of unison voices on synths and pads, or turn off effects you do not need.
+- On phones, plug in the charger: some phones slow the CPU on battery saver.
+
+## MIDI device not found
+
+- Use Chrome, Edge, Firefox or Android Chrome. Safari does not support Web MIDI.
+- The site must be on https or localhost. A LAN address over http does not get MIDI.
+- Plug the device in before opening the page, or reload after plugging it in.
+- Firefox asks for permission through a site add-on prompt the first time.
+
+## Library instruments do not load
+
+Versilian library instruments stream from a public CDN the first time you load them. Check your connection, then try again. Once loaded they are cached and work offline.
+
+## The USB export downloads a zip instead of writing to the drive
+
+Writing straight to a drive needs the File System Access API, which Chrome and Edge have. In other browsers, unzip the download onto the stick. The layout is the same.
+
+## Rekordbox or Traktor shows missing files
+
+Set **Music folder** in the DJ library to where the audio files are on your computer before exporting XML or NML. USB exports set the paths themselves.
+
+## `openprod render` says it needs playwright-core
+
+```sh
+npm install --no-save playwright-core
+```
+
+It also needs Google Chrome or Chromium. If Chrome is installed somewhere unusual:
+
+```sh
+OPENPROD_CHROME="/path/to/chrome" npx openprod render night-drive
+```
+
+## Start over
+
+Your project, library and settings live in the browser. To reset everything, clear the site's data in your browser settings (this deletes the DJ library too). Save projects with Ctrl+S first.
+
+## Still stuck
+
+Run `npx openprod doctor` and open an issue at https://github.com/torinvdb/OpenProd/issues with what it prints, your browser and your device.

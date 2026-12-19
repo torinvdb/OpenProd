@@ -1,0 +1,159 @@
+// Project model. Plain JSON so it saves, diffs and travels between devices.
+
+export type Note = { t: number; d: number; p: number; v: number };
+
+export type Clip = {
+  id: string;
+  name: string;
+  len: number; // beats
+  notes: Note[];
+  color: number; // hue
+};
+
+export type SynthParams = {
+  wave1: Wave; wave2: Wave; mix: number; detune: number; octave2: number;
+  unison: number; spread: number; sub: number; noise: number; fm: number;
+  filter: "lowpass" | "highpass" | "bandpass"; cutoff: number; res: number;
+  fenv: number; keytrack: number;
+  a: number; d: number; s: number; r: number;
+  fa: number; fd: number; fs: number; fr: number;
+  lfoRate: number; lfoCutoff: number; lfoPitch: number;
+  glide: number; mono: boolean; gain: number;
+};
+export type Wave = "sine" | "triangle" | "sawtooth" | "square" | "pulse" | "organ" | "vocal";
+
+export type DrumPad = { name: string; tune: number; decay: number; level: number; sample?: string };
+export type DrumParams = { pads: DrumPad[]; kit?: string };
+// A multisample zone: plays sample `s` for keys lo..hi and velocities vlo..vhi (0..1), tuned from `root`.
+export type Zone = { s: string; root: number; lo: number; hi: number; vlo: number; vhi: number };
+export type SamplerParams = { sample?: string; root: number; a: number; r: number; gain: number; loop: boolean; zones?: Zone[]; name?: string; cutoff?: number };
+export type MidiOutParams = { port: string; channel: number };
+
+export type Instrument =
+  | { type: "synth"; params: SynthParams }
+  | { type: "drums"; params: DrumParams }
+  | { type: "sampler"; params: SamplerParams }
+  | { type: "midi"; params: MidiOutParams };
+
+export type FxType = "eq" | "filter" | "comp" | "drive" | "delay" | "reverb" | "chorus" | "crusher";
+export type Fx = { id: string; type: FxType; on: boolean; p: Record<string, number> };
+
+export type Placement = { clip: string; start: number; len: number };
+
+// Automation: points are [beat, value] in arrangement time, drawn as straight lines between points.
+export type AutoTarget = "vol" | "filter" | "cutoff" | "res" | "pan" | "sendA" | "sendB";
+export type AutoLane = { target: AutoTarget; points: [number, number][] };
+
+export type Track = {
+  id: string;
+  name: string;
+  hue: number;
+  instrument: Instrument;
+  fx: Fx[];
+  vol: number; // dB
+  pan: number;
+  mute: boolean;
+  solo: boolean;
+  sendA: number;
+  sendB: number;
+  slots: (Clip | null)[]; // one per scene
+  lane: Placement[]; // arrangement
+  code?: string; // live code track source
+  auto?: AutoLane[];
+};
+
+export type Project = {
+  version: 1;
+  name: string;
+  bpm: number;
+  swing: number;
+  sig: [number, number];
+  scenes: string[];
+  tracks: Track[];
+  master: { vol: number; glue: number; ceiling: number; eqLow: number; eqHigh: number };
+  arrangeLen: number; // bars
+};
+
+let counter = 0;
+export const uid = (p = "x") => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+export const defaultSynth = (): SynthParams => ({
+  wave1: "sawtooth", wave2: "square", mix: 0.35, detune: 7, octave2: 0,
+  unison: 1, spread: 12, sub: 0, noise: 0, fm: 0,
+  filter: "lowpass", cutoff: 2400, res: 4, fenv: 2400, keytrack: 0.3,
+  a: 0.005, d: 0.25, s: 0.6, r: 0.25,
+  fa: 0.002, fd: 0.3, fs: 0.2, fr: 0.3,
+  lfoRate: 4, lfoCutoff: 0, lfoPitch: 0,
+  glide: 0, mono: false, gain: 0.7,
+});
+
+export const DRUM_NAMES = ["bd", "sd", "cp", "hh", "oh", "lt", "mt", "ht", "rim", "cb", "cr", "rd", "sh", "tb", "perc", "fx"];
+export const defaultDrums = (): DrumParams => ({
+  pads: DRUM_NAMES.map((name) => ({ name, tune: 0, decay: 1, level: 0.9 })),
+});
+
+export const newTrack = (name: string, instrument: Instrument, hue: number, scenes: number): Track => ({
+  id: uid("t"), name, hue, instrument, fx: [], vol: -6, pan: 0, mute: false, solo: false,
+  sendA: 0, sendB: 0, slots: Array(scenes).fill(null), lane: [],
+});
+
+export const newClip = (name: string, len: number, hue: number, notes: Note[] = []): Clip => ({
+  id: uid("c"), name, len, notes, color: hue,
+});
+
+export function findClip(p: Project, id: string): { track: Track; clip: Clip } | null {
+  for (const track of p.tracks) for (const c of track.slots) if (c && c.id === id) return { track, clip: c };
+  return null;
+}
+
+// A small demo so a first visit plays something within one click.
+export function demoProject(): Project {
+  const scenes = ["Intro", "Groove", "Drop", "Break"];
+  const p: Project = {
+    version: 1, name: "First Session", bpm: 122, swing: 0, sig: [4, 4], scenes, tracks: [],
+    master: { vol: 0, glue: 0.3, ceiling: -1, eqLow: 0, eqHigh: 0 }, arrangeLen: 32,
+  };
+  const drums = newTrack("Drums", { type: "drums", params: defaultDrums() }, 12, scenes.length);
+  const kick = (bars: number) => Array.from({ length: bars * 4 }, (_, i) => ({ t: i, d: 0.25, p: 36, v: 0.95 }));
+  const hats = (bars: number) => Array.from({ length: bars * 4 }, (_, i) => ({ t: i + 0.5, d: 0.2, p: 39, v: 0.6 }));
+  const snare = (bars: number) => Array.from({ length: bars * 2 }, (_, i) => ({ t: i * 2 + 1, d: 0.25, p: 37, v: 0.85 }));
+  drums.slots[0] = newClip("Kick", 4, 12, kick(1));
+  drums.slots[1] = newClip("Beat", 4, 12, [...kick(1), ...hats(1), ...snare(1)]);
+  drums.slots[2] = newClip("Beat+", 4, 12, [...kick(1), ...hats(1), ...snare(1),
+    ...[0.75, 1.75, 2.75, 3.75].map((t) => ({ t, d: 0.1, p: 39, v: 0.35 }))]);
+  drums.fx.push({ id: uid("f"), type: "comp", on: true, p: { threshold: -14, ratio: 4, attack: 0.005, release: 0.12 } });
+
+  const bass = newTrack("Bass", { type: "synth", params: { ...defaultSynth(), wave1: "sawtooth", wave2: "square", mix: 0.5, octave2: -1, cutoff: 600, res: 6, fenv: 1800, d: 0.18, s: 0.5, fd: 0.18, fs: 0.05, mono: true, glide: 0.02 } }, 200, scenes.length);
+  const bl = [33, 33, 45, 33, 36, 33, 43, 31];
+  bass.slots[1] = newClip("Bassline", 4, 200, bl.map((p, i) => ({ t: i * 0.5 + 0.5, d: 0.35, p, v: 0.8 })));
+  bass.slots[2] = newClip("Bassline", 4, 200, bl.map((p, i) => ({ t: i * 0.5 + 0.5, d: 0.35, p, v: 0.8 })));
+
+  const keys = newTrack("Keys", { type: "synth", params: { ...defaultSynth(), wave1: "sawtooth", wave2: "sawtooth", unison: 3, spread: 18, cutoff: 3200, a: 0.02, r: 0.6, s: 0.7, gain: 0.45 } }, 280, scenes.length);
+  const chord = (t: number, ps: number[], d = 2) => ps.map((p) => ({ t, d, p, v: 0.6 }));
+  const prog = [...chord(0, [57, 60, 64]), ...chord(2, [53, 57, 60]), ...chord(4, [55, 59, 62]), ...chord(6, [52, 55, 59])];
+  keys.slots[0] = newClip("Chords", 8, 280, prog);
+  keys.slots[2] = newClip("Chords", 8, 280, prog);
+  keys.slots[3] = newClip("Pad", 8, 280, prog.map((n) => ({ ...n, d: 2 })));
+  keys.sendA = 0.35;
+  keys.fx.push({ id: uid("f"), type: "delay", on: true, p: { time: 0.75, feedback: 0.35, mix: 0.25, pingpong: 1 } });
+
+  const code = newTrack("Code", { type: "synth", params: { ...defaultSynth(), wave1: "triangle", wave2: "sine", cutoff: 5000, a: 0.002, d: 0.15, s: 0.0, r: 0.2, gain: 0.5 } }, 160, scenes.length);
+  code.code = `// Ctrl+Enter to run, Ctrl+. to stop
+n("<0 2 4 [6 4]>*4")
+  .scale("A4:minor")
+  .every(4, rev)
+  .gain(0.6)`;
+  code.sendB = 0.25;
+
+  p.tracks.push(drums, bass, keys, code);
+  // Simple arrangement from the scenes.
+  const place = (t: Track, scene: number, bar: number, bars: number) => {
+    const c = t.slots[scene];
+    if (c) t.lane.push({ clip: c.id, start: bar * 4, len: bars * 4 });
+  };
+  place(drums, 0, 0, 4); place(keys, 0, 0, 8);
+  place(drums, 1, 4, 4); place(bass, 1, 4, 4);
+  place(drums, 2, 8, 8); place(bass, 2, 8, 8); place(keys, 2, 8, 8);
+  place(keys, 3, 16, 8);
+  return p;
+}

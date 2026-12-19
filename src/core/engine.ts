@@ -1,0 +1,470 @@
+import { filterFreqs, laneOf, valueAt } from "./automation.ts";
+import { createFx, type FxNode } from "./fx.ts";
+import { Drums, HELD, Sampler, Synth, type Instrument as Inst, type Trigger } from "./instruments.ts";
+import type { Clip, Project, Track } from "./project.ts";
+import { dbToGain, parseNote } from "./util.ts";
+import type { Pattern, Value } from "../pattern/pattern.ts";
+
+export type Channel = {
+  track: Track;
+  inst: Inst | null;
+  input: GainNode;
+  fx: FxNode[];
+  lp: BiquadFilterNode;
+  hp: BiquadFilterNode;
+  pan: StereoPannerNode;
+  auto: GainNode;
+  fader: GainNode;
+  meter: AnalyserNode;
+  sendA: GainNode;
+  sendB: GainNode;
+};
+
+export type MidiNoteOut = (port: string, channel: number, pitch: number, vel: number, time: number, dur: number) => void;
+
+type SlotState = { playing: number | null; queued: number | null; startBeat: number };
+
+const LOOKAHEAD = 0.12; // seconds scheduled ahead
+const TICK_MS = 25;
+
+// The audio side of the studio: mixer graph, instruments, and the note scheduler.
+export class Engine {
+  ctx: BaseAudioContext;
+  project!: Project;
+  channels = new Map<string, Channel>();
+  master: { input: GainNode; low: BiquadFilterNode; high: BiquadFilterNode; glue: DynamicsCompressorNode; limiter: DynamicsCompressorNode; out: GainNode; meter: AnalyserNode; meterL: AnalyserNode; meterR: AnalyserNode };
+  returnA: { input: GainNode; fx: FxNode };
+  returnB: { input: GainNode; fx: FxNode };
+  djBus: GainNode;
+
+  mode: "session" | "arrange" = "session";
+  playing = false;
+  startTime = 0; // ctx time at beat 0 of the current run
+  startBeat = 0;
+  scheduledTo = 0; // beat
+  loop: [number, number] | null = null;
+  slots = new Map<string, SlotState>();
+  patterns = new Map<string, Pattern<Value>>();
+  midiOut: MidiNoteOut | null = null;
+  clockOut: ((time: number) => void) | null = null;
+  onNote: ((trackId: string, pitch: number, time: number, vel: number, dur: number) => void) | null = null;
+  metronome = false;
+  private timer: Worker | null = null;
+  private clockScheduled = 0;
+  private anchored = new Set<string>();
+
+  constructor(ctx: BaseAudioContext) {
+    this.ctx = ctx;
+    const input = ctx.createGain();
+    const low = ctx.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 120;
+    const high = ctx.createBiquadFilter(); high.type = "highshelf"; high.frequency.value = 8000;
+    const glue = ctx.createDynamicsCompressor(); glue.ratio.value = 2; glue.attack.value = 0.02; glue.release.value = 0.2; glue.knee.value = 8;
+    const limiter = ctx.createDynamicsCompressor(); limiter.ratio.value = 20; limiter.attack.value = 0.001; limiter.release.value = 0.08; limiter.knee.value = 0;
+    const out = ctx.createGain();
+    const meter = ctx.createAnalyser(); meter.fftSize = 2048; meter.smoothingTimeConstant = 0.75;
+    const split = ctx.createChannelSplitter(2);
+    const meterL = ctx.createAnalyser(), meterR = ctx.createAnalyser();
+    meterL.fftSize = meterR.fftSize = 1024;
+    input.connect(low).connect(high).connect(glue).connect(limiter).connect(out).connect(meter);
+    out.connect(ctx.destination);
+    out.connect(split);
+    split.connect(meterL, 0); split.connect(meterR, 1);
+    this.master = { input, low, high, glue, limiter, out, meter, meterL, meterR };
+
+    const mkReturn = (type: "reverb" | "delay") => {
+      const inp = ctx.createGain();
+      const fx = createFx(ctx, { id: type, type, on: true, p: type === "reverb" ? { size: 3, mix: 1, damp: 7000 } : { time: 0.75, feedback: 0.4, mix: 1, pingpong: 1 } }, 120);
+      inp.connect(fx.input);
+      fx.output.connect(input);
+      return { input: inp, fx };
+    };
+    this.returnA = mkReturn("reverb");
+    this.returnB = mkReturn("delay");
+    this.djBus = ctx.createGain();
+    this.djBus.connect(input);
+  }
+
+  get bpm() { return this.project.bpm; }
+  get automating() { return this.playing && this.mode === "arrange"; }
+  get spb() { return 60 / this.project.bpm; }
+
+  // Rebuild the graph for a project. Cheap enough to call when tracks or effects change.
+  load(project: Project) {
+    this.project = project;
+    for (const ch of this.channels.values()) this.disposeChannel(ch);
+    this.channels.clear();
+    for (const t of project.tracks) this.channels.set(t.id, this.buildChannel(t));
+    this.applyMix();
+  }
+
+  private buildChannel(track: Track): Channel {
+    const { ctx } = this;
+    const input = ctx.createGain();
+    const pan = ctx.createStereoPanner();
+    const auto = ctx.createGain();
+    const fader = ctx.createGain();
+    const meter = ctx.createAnalyser();
+    meter.fftSize = 512;
+    const sendA = ctx.createGain(), sendB = ctx.createGain();
+    const lp = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter();
+    lp.type = "lowpass"; hp.type = "highpass";
+    lp.Q.value = hp.Q.value = 1.2;
+    lp.frequency.value = 22000; hp.frequency.value = 10;
+    const fx = track.fx.filter((f) => f.on).map((f) => createFx(ctx, f, this.project.bpm));
+    let node: AudioNode = input;
+    for (const f of fx) { node.connect(f.input); node = f.output; }
+    node.connect(lp).connect(hp).connect(pan).connect(auto).connect(fader).connect(meter);
+    fader.connect(this.master.input);
+    fader.connect(sendA).connect(this.returnA.input);
+    fader.connect(sendB).connect(this.returnB.input);
+    const ins = track.instrument;
+    const inst = ins.type === "synth" ? new Synth(ctx, input, ins.params)
+      : ins.type === "drums" ? new Drums(ctx, input, ins.params)
+      : ins.type === "sampler" ? new Sampler(ctx, input, ins.params)
+      : null;
+    return { track, inst, input, fx, lp, hp, pan, auto, fader, meter, sendA, sendB };
+  }
+
+  // Rebuild one track's effect chain without touching its instrument.
+  rebuildTrack(track: Track) {
+    const old = this.channels.get(track.id);
+    const ch = this.buildChannel(track);
+    if (old) {
+      // Keep loaded samples on the instrument.
+      if (old.inst instanceof Drums && ch.inst instanceof Drums) ch.inst.samples = old.inst.samples;
+      if (old.inst instanceof Sampler && ch.inst instanceof Sampler) ch.inst.buffer = old.inst.buffer;
+      this.disposeChannel(old);
+    }
+    this.channels.set(track.id, ch);
+    this.applyMix();
+  }
+
+  private disposeChannel(ch: Channel) {
+    ch.inst?.stopAll(this.ctx.currentTime);
+    for (const f of ch.fx) f.dispose();
+    ch.fader.disconnect();
+    ch.input.disconnect();
+  }
+
+  applyFx(track: Track) {
+    const ch = this.channels.get(track.id);
+    if (!ch) return;
+    const live = track.fx.filter((f) => f.on);
+    if (live.length !== ch.fx.length) return this.rebuildTrack(track);
+    live.forEach((f, i) => ch.fx[i].set(f.p, this.project.bpm));
+  }
+
+  applyMix() {
+    const p = this.project;
+    const anySolo = p.tracks.some((t) => t.solo);
+    const now = this.ctx.currentTime;
+    for (const t of p.tracks) {
+      const ch = this.channels.get(t.id);
+      if (!ch) continue;
+      const audible = !t.mute && (!anySolo || t.solo);
+      const driven = (k: "pan" | "sendA" | "sendB") => this.automating && !!laneOf(t.auto, k);
+      ch.fader.gain.setTargetAtTime(audible ? dbToGain(t.vol) : 0, now, 0.01);
+      if (!driven("pan")) ch.pan.pan.setTargetAtTime(t.pan, now, 0.01);
+      if (!driven("sendA")) ch.sendA.gain.setTargetAtTime(t.sendA, now, 0.01);
+      if (!driven("sendB")) ch.sendB.gain.setTargetAtTime(t.sendB, now, 0.01);
+    }
+    const m = p.master;
+    this.master.out.gain.setTargetAtTime(dbToGain(m.vol), now, 0.01);
+    this.master.low.gain.value = m.eqLow;
+    this.master.high.gain.value = m.eqHigh;
+    this.master.glue.threshold.value = -6 - m.glue * 24;
+    this.master.limiter.threshold.value = m.ceiling - 0.3;
+    this.returnB.fx.set({ time: 0.75, feedback: 0.4, mix: 1, pingpong: 1 }, p.bpm);
+  }
+
+  // ---------- transport ----------
+
+  get beat(): number {
+    if (!this.playing) return this.startBeat;
+    const b = this.startBeat + (this.ctx.currentTime - this.startTime) / this.spb;
+    if (this.loop && this.mode === "arrange") {
+      const [s, e] = this.loop;
+      if (b >= e) return s + ((b - s) % (e - s));
+    }
+    return b;
+  }
+
+  timeOf(beat: number) { return this.startTime + (beat - this.startBeat) * this.spb; }
+
+  play(fromBeat = this.startBeat, at?: number) {
+    if (this.playing) return;
+    const ctx = this.ctx as AudioContext;
+    if (ctx.state === "suspended") ctx.resume?.();
+    this.playing = true;
+    this.startBeat = fromBeat;
+    this.startTime = at ?? this.ctx.currentTime + 0.06;
+    this.scheduledTo = fromBeat;
+    this.clockScheduled = fromBeat;
+    this.anchored.clear();
+    for (const s of this.slots.values()) {
+      if (s.queued !== null) { s.playing = s.queued; s.queued = null; s.startBeat = Math.floor(fromBeat / 4) * 4; }
+    }
+    this.startTimer();
+  }
+
+  stop() {
+    if (!this.playing) { this.startBeat = 0; return; }
+    this.startBeat = this.mode === "arrange" ? this.beat : 0;
+    this.playing = false;
+    this.stopTimer();
+    const now = this.ctx.currentTime;
+    for (const ch of this.channels.values()) ch.inst?.stopAll(now);
+    this.resetAutomation();
+  }
+
+  // Put automated parameters back to their mixer values.
+  resetAutomation() {
+    const now = this.ctx.currentTime;
+    for (const ch of this.channels.values()) {
+      for (const prm of [ch.auto.gain, ch.lp.frequency, ch.hp.frequency, ch.pan.pan, ch.sendA.gain, ch.sendB.gain]) prm.cancelScheduledValues(now);
+      ch.auto.gain.setTargetAtTime(1, now, 0.02);
+      ch.lp.frequency.setTargetAtTime(22000, now, 0.02);
+      ch.hp.frequency.setTargetAtTime(10, now, 0.02);
+    }
+    this.anchored.clear();
+    this.applyMix();
+  }
+
+  setTempo(bpm: number) {
+    if (this.playing) {
+      const b = this.beat;
+      this.project.bpm = bpm;
+      this.startBeat = b;
+      this.startTime = this.ctx.currentTime;
+      this.scheduledTo = Math.max(this.scheduledTo, b);
+    } else this.project.bpm = bpm;
+    this.applyMix();
+  }
+
+  private startTimer() {
+    if (typeof Worker === "undefined") return;
+    if (!this.timer) {
+      const src = `let id; onmessage = (e) => { clearInterval(id); if (e.data > 0) id = setInterval(() => postMessage(0), e.data); };`;
+      this.timer = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+      this.timer.onmessage = () => this.tick();
+    }
+    this.timer.postMessage(TICK_MS);
+    this.tick();
+  }
+  private stopTimer() { this.timer?.postMessage(0); }
+
+  // ---------- session clips ----------
+
+  slot(trackId: string): SlotState {
+    let s = this.slots.get(trackId);
+    if (!s) this.slots.set(trackId, (s = { playing: null, queued: null, startBeat: 0 }));
+    return s;
+  }
+
+  launch(trackId: string, scene: number | null) {
+    const s = this.slot(trackId);
+    if (!this.playing) { s.playing = scene; s.queued = null; s.startBeat = 0; return; }
+    s.queued = scene === null ? -1 : scene;
+  }
+
+  launchScene(scene: number) {
+    for (const t of this.project.tracks) if (t.slots[scene] || !t.code) this.launch(t.id, t.slots[scene] ? scene : null);
+  }
+
+  // ---------- scheduling ----------
+
+  private tick() {
+    if (!this.playing) return;
+    const until = this.ctx.currentTime + LOOKAHEAD;
+    const toBeat = this.startBeat + (until - this.startTime) / this.spb;
+    if (toBeat <= this.scheduledTo) return;
+    this.scheduleSpan(this.scheduledTo, toBeat);
+    this.scheduledTo = toBeat;
+  }
+
+  // Schedules every note that starts in [from, to) beats. Used live and for offline renders.
+  scheduleSpan(from: number, to: number, only?: Set<string>) {
+    const p = this.project;
+    // Quantized clip launches happen on bar lines.
+    const nextBar = Math.ceil(from / 4 - 1e-9) * 4;
+    if (nextBar < to) {
+      for (const s of this.slots.values()) {
+        if (s.queued !== null) {
+          s.playing = s.queued === -1 ? null : s.queued;
+          s.queued = null;
+          s.startBeat = nextBar;
+        }
+      }
+    }
+
+    if (this.mode === "arrange" && this.loop) {
+      const [ls, le] = this.loop;
+      if (from < le && to > le) {
+        this.scheduleSpan(from, le, only);
+        // Jump: rebase so the transport continues at the loop start.
+        const t = this.timeOf(le);
+        this.startBeat = ls;
+        this.startTime = t;
+        this.scheduledTo = ls;
+        this.anchored.clear();
+        this.scheduleSpan(ls, ls + (to - le), only);
+        this.scheduledTo = ls + (to - le);
+        return;
+      }
+    }
+
+    for (const t of p.tracks) {
+      if (only && !only.has(t.id)) continue;
+      const ch = this.channels.get(t.id);
+      if (!ch) continue;
+      if (this.mode === "arrange") {
+        if (t.auto?.length) this.automate(ch, from, to);
+        for (const pl of t.lane) {
+          const clip = t.slots.find((c) => c?.id === pl.clip);
+          if (clip) this.clipNotes(ch, clip, pl.start, pl.start, pl.start + pl.len, from, to);
+        }
+      } else {
+        const s = this.slots.get(t.id);
+        const clip = s && s.playing !== null ? t.slots[s.playing] : null;
+        if (clip && s) this.clipNotes(ch, clip, s.startBeat, Math.max(s.startBeat, from), Infinity, from, to);
+      }
+      const pat = this.patterns.get(t.id);
+      if (pat && (this.mode === "session" || t.lane.length === 0)) this.patternNotes(ch, pat, from, to);
+    }
+    if (this.metronome) {
+      for (let b = Math.ceil(from); b < to; b++) this.click(this.timeOf(b), b % 4 === 0);
+    }
+    if (this.clockOut) {
+      // MIDI clock is 24 pulses per quarter note.
+      for (let k = Math.ceil(this.clockScheduled * 24 - 1e-9); k / 24 < to; k++) this.clockOut(this.timeOf(k / 24));
+      this.clockScheduled = to;
+    }
+  }
+
+  private clipNotes(ch: Channel, clip: Clip, origin: number, playFrom: number, playTo: number, from: number, to: number) {
+    const a = Math.max(from, playFrom), b = Math.min(to, playTo);
+    if (b <= a || clip.len <= 0) return;
+    const firstLoop = Math.floor((a - origin) / clip.len);
+    const swing = this.project.swing;
+    for (let k = firstLoop; origin + k * clip.len < b; k++) {
+      const base = origin + k * clip.len;
+      for (const n of clip.notes) {
+        let at = base + n.t;
+        if (swing && Math.abs(((n.t * 4) % 2) - 1) < 0.01) at += swing * 0.125;
+        if (at >= a && at < b && at < playTo) this.trigger(ch, { time: this.timeOf(at), pitch: n.p, vel: n.v, dur: n.d * this.spb, params: this.noteParams(ch, at) });
+      }
+    }
+  }
+
+  private patternNotes(ch: Channel, pat: Pattern<Value>, from: number, to: number) {
+    let evs;
+    try { evs = pat.onsets(from / 4, to / 4); } catch { return; }
+    for (const ev of evs) {
+      const v = ev.v;
+      const time = this.timeOf(ev.b * 4);
+      const dur = (ev.e - ev.b) * 4 * this.spb * Number(v.legato ?? 1);
+      const vel = Number(v.velocity ?? 0.8);
+      const inst = ch.track.instrument;
+      let pitch: number;
+      if (inst.type === "drums" && v.s !== undefined) {
+        const [name, idx] = String(v.s).split(":");
+        const pad = Drums.padFor(name);
+        if (pad < 0) continue;
+        pitch = 36 + pad + (idx ? 0 : 0);
+      } else if (v.note !== undefined) pitch = parseNote(v.note as string);
+      else if (v.n !== undefined) pitch = 60 + Number(v.n);
+      else if (v.s !== undefined && inst.type === "drums") continue;
+      else if (v.s !== undefined) { pitch = parseNote(String(v.s)); if (isNaN(pitch)) continue; }
+      else continue;
+      const auto = this.noteParams(ch, ev.b * 4);
+      this.trigger(ch, { time, pitch, vel, dur, params: auto ? { ...v, ...auto } : v });
+    }
+  }
+
+  // Synth settings that automation sets per note (they are fixed for the length of a note).
+  private noteParams(ch: Channel, beat: number): Record<string, number> | undefined {
+    if (this.mode !== "arrange" || !ch.track.auto) return undefined;
+    const c = laneOf(ch.track.auto, "cutoff"), r = laneOf(ch.track.auto, "res");
+    if (!c && !r) return undefined;
+    const out: Record<string, number> = {};
+    if (c) out.cutoff = valueAt(c.points, beat);
+    if (r) out.resonance = valueAt(r.points, beat);
+    return out;
+  }
+
+  // Writes automation ramps for one channel across [from, to) beats, in 1/8 beat steps.
+  private automate(ch: Channel, from: number, to: number) {
+    const lanes = ch.track.auto!;
+    const first = !this.anchored.has(ch.track.id);
+    this.anchored.add(ch.track.id);
+    const write = (param: AudioParam, f: (beat: number) => number) => {
+      if (first) {
+        param.cancelScheduledValues(this.timeOf(from));
+        param.setValueAtTime(f(from), Math.max(0, this.timeOf(from)));
+      }
+      // Quarter-beat steps, skipping flat stretches.
+      let last = NaN;
+      for (let b = Math.floor(from * 4) / 4 + 0.25; b < to; b += 0.25) {
+        const v = f(b);
+        if (v !== last) param.linearRampToValueAtTime(v, this.timeOf(b));
+        last = v;
+      }
+      param.linearRampToValueAtTime(f(to), this.timeOf(to));
+    };
+    for (const lane of lanes) {
+      if (!lane.points.length) continue;
+      const at = (b: number) => valueAt(lane.points, b);
+      switch (lane.target) {
+        case "vol": write(ch.auto.gain, (b) => dbToGain(at(b))); break;
+        case "filter":
+          write(ch.lp.frequency, (b) => filterFreqs(at(b)).lp);
+          write(ch.hp.frequency, (b) => filterFreqs(at(b)).hp);
+          break;
+        case "pan": write(ch.pan.pan, at); break;
+        case "sendA": write(ch.sendA.gain, at); break;
+        case "sendB": write(ch.sendB.gain, at); break;
+        default: break; // cutoff and res are applied per note
+      }
+    }
+  }
+
+  trigger(ch: Channel, t: Trigger) {
+    const ins = ch.track.instrument;
+    if (ins.type === "midi") this.midiOut?.(ins.params.port, ins.params.channel, t.pitch, t.vel, t.time, t.dur);
+    else ch.inst?.play(t);
+    this.onNote?.(ch.track.id, t.pitch, t.time, t.vel, Math.min(t.dur, 30));
+  }
+
+  // Play a note now, for keyboards, pads and MIDI input.
+  audition(trackId: string, pitch: number, vel = 0.8, dur = 0.4) {
+    const ch = this.channels.get(trackId);
+    if (!ch) return;
+    const ctx = this.ctx as AudioContext;
+    if (ctx.state === "suspended") ctx.resume?.();
+    this.trigger(ch, { time: this.ctx.currentTime + 0.005, pitch, vel, dur });
+  }
+
+  // Held notes from keyboards: start now, end on noteOff with the instrument's release.
+  noteOn(trackId: string, pitch: number, vel = 0.8) {
+    const ch = this.channels.get(trackId);
+    if (!ch) return;
+    const ctx = this.ctx as AudioContext;
+    if (ctx.state === "suspended") ctx.resume?.();
+    const ins = ch.track.instrument;
+    const holds = ins.type === "synth" || ins.type === "sampler";
+    this.trigger(ch, { time: this.ctx.currentTime + 0.003, pitch, vel, dur: holds ? HELD : ins.type === "midi" ? 0.3 : 0.5 });
+  }
+
+  noteOff(trackId: string, pitch: number) {
+    this.channels.get(trackId)?.inst?.release?.(pitch, this.ctx.currentTime + 0.003);
+  }
+
+  private click(time: number, accent: boolean) {
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.frequency.value = accent ? 1760 : 1320;
+    g.gain.setValueAtTime(0.25, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.04);
+    o.connect(g).connect(this.ctx.destination);
+    o.start(time); o.stop(time + 0.05);
+  }
+}
