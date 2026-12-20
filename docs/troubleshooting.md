@@ -45,7 +45,7 @@ OPENPROD_CHROME="/path/to/chrome" npx openprod render night-drive
 
 ## Start over
 
-Your project, library and settings live in the browser. To reset everything, clear the site's data in your browser settings (this deletes the DJ library too). Save projects with Ctrl+S first.
+Your project, library and settings live in the browser. To reset everything, clear the site's data in your browser settings (this deletes the DJ library too). Use Songs > Export project for each song before clearing site data. Ctrl+S only saves locally.
 
 ## Still stuck
 

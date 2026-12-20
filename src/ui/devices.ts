@@ -1,6 +1,7 @@
+import { Synth } from "../core/instruments.ts";
 import { safeHue } from "./theme.ts";
 import { app } from "./app.ts";
-import { button, fmtNum, h, icon, knob, pickFile, select, toast } from "./dom.ts";
+import { button, fmtNum, type IconName, h, icon, knob, pickFile, select, toast } from "./dom.ts";
 import { FX_DEFAULTS, FX_LABEL, FX_RANGES } from "../core/fx.ts";
 import { uid, type FxType, type SynthParams, type Track, type Wave } from "../core/project.ts";
 import { noteName } from "../core/util.ts";
@@ -18,8 +19,9 @@ export function deviceView(): HTMLElement {
   return h("div", { class: "devices" }, instrumentPanel(t), ...t.fx.map((f, i) => fxPanel(t, i)), addFx(t));
 }
 
-function panel(title: string, hue: number, body: Node[], tools: Node[] = []) {
-  return h("section", { class: "device", style: `--hue:${safeHue(hue)}` }, h("header", null, h("span", null, title), h("span", { class: "tools" }, ...tools)), h("div", { class: "dbody" }, ...body));
+function panel(title: string, hue: number, body: Node[], tools: Node[] = [], glyph?: IconName) {
+  const symbol = glyph ?? (title === "Synth" ? "synth" : title === "Drum machine" ? "drums" : title.startsWith("Sampler") ? "sample" : "midi");
+  return h("section", { class: "device", style: `--hue:${safeHue(hue)}` }, h("header", null, h("span", null, icon(symbol), " ", title), h("span", { class: "tools" }, ...tools)), h("div", { class: "dbody" }, ...body));
 }
 
 function group(label: string, ...items: Node[]) {
@@ -32,9 +34,12 @@ function instrumentPanel(t: Track): HTMLElement {
   if (ins.type === "synth") {
     const p = ins.params;
     const k = (key: keyof SynthParams, label: string, min: number, max: number, extra: Partial<Parameters<typeof knob>[0]> = {}) =>
-      knob({ label, value: p[key] as number, min, max, id: id(key), onInput: (v) => { (p[key] as number) = v; app.changed({ render: false }); }, ...extra });
+      knob({ label, value: p[key] as number, min, max, id: id(key), onInput: (v) => { (p[key] as number) = v;
+        const inst = app.engine.channels.get(t.id)?.inst;
+        if (inst instanceof Synth && ["gain", "cutoff", "res", "lfoRate"].includes(key)) inst.update();
+        app.changed({ render: false }); }, ...extra });
     const waves: [Wave, string][] = [["sawtooth", "Saw"], ["square", "Square"], ["triangle", "Triangle"], ["sine", "Sine"], ["pulse", "Pulse 25%"], ["organ", "Organ"], ["vocal", "Vocal"]];
-    const ws = (key: "wave1" | "wave2") => select(p[key], waves, (v) => { p[key] = v; app.changed({ render: false }); });
+    const ws = (key: "wave1" | "wave2") => select(p[key], waves, (v) => { p[key] = v; if (key === "wave1") { delete p.harmonics; delete p.frameB; delete p.morph; } app.changed(); });
     return panel("Synth", t.hue, [
       group("Oscillators", h("div", { class: "stack" }, h("label", null, "Osc 1 ", ws("wave1")), h("label", null, "Osc 2 ", ws("wave2"))),
         k("mix", "Mix", 0, 1, { fmt: pct }), k("detune", "Detune", -50, 50, { bipolar: true, fmt: (v) => `${v.toFixed(0)}c` }),
@@ -140,6 +145,7 @@ function presetSelect(t: Track, p: SynthParams) {
     const pr = SYNTH_PRESETS.find((x) => x.name === s.value);
     if (!pr) return;
     app.checkpoint();
+    delete p.harmonics; delete p.frameB; delete p.morph; delete p.routes;
     Object.assign(p, pr.p);
     app.changed({ rebuild: t });
   });
@@ -196,12 +202,12 @@ function fxPanel(t: Track, i: number): HTMLElement {
     button("<", () => move(-1), { class: "xs ghost", title: "Move left" }),
     button(">", () => move(1), { class: "xs ghost", title: "Move right" }),
     button(icon("x"), () => { app.checkpoint(); t.fx.splice(i, 1); app.changed({ rebuild: t }); }, { class: "xs ghost", title: "Remove" }),
-  ]);
+  ], f.type);
 }
 
 function addFx(t: Track) {
   return h("div", { class: "addfx" }, h("div", { class: "glabel" }, "Add effect"),
-    ...(Object.keys(FX_LABEL) as FxType[]).map((type) => button(FX_LABEL[type], () => {
+    ...(Object.keys(FX_LABEL) as FxType[]).map((type) => button(h("span", null, icon(type), " ", FX_LABEL[type]), () => {
       app.checkpoint();
       t.fx.push({ id: uid("f"), type, on: true, p: { ...FX_DEFAULTS[type] } });
       app.changed({ rebuild: t });

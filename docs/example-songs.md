@@ -4,10 +4,12 @@ OpenProd ships with two complete tracks written as code. You can open them finis
 
 | Song | Style | Key, tempo | Length |
 | --- | --- | --- | --- |
-| Night Drive | Progressive techno that builds for 64 bars and drops hard | F minor (4A), 128 BPM | 112 bars, 3:30 |
-| Second Sun | Melodic techno with long DJ intro and outro | C minor (5A), 128 BPM | 96 bars, 3:00 |
+| Night Drive | Dark progressive tech house with a plucked call and response | F minor (4A), 128 BPM | 128 bars, 4:00 |
+| Second Sun | Bright progressive tech house with syncopated keys and a rising refrain | C minor (5A), 128 BPM | 128 bars, 4:00 |
 
-The two keys sit next to each other on the Camelot wheel, so they mix in key.
+The two keys sit next to each other on the Camelot wheel. Both tracks start and finish with 32 bars of drums. For a manual blend, align bar 97 of Night Drive with bar 1 of Second Sun. Move the bass across after 16 bars. At 128 BPM the blend lasts 60 seconds. The exported audio includes another two seconds for effect tails.
+
+In each arrangement, start at bar 53 to hear four bars of the theme, an eight-bar breakdown and the return at bar 65. Night Drive answers the pluck an octave up. Second Sun uses a rising mallet fill to bring the melody back. The authored keys above are useful when the DJ analyzer guesses a different key.
 
 ## Guided build
 
@@ -15,23 +17,25 @@ The two keys sit next to each other on the Camelot wheel, so they mix in key.
 
 1. Open the folder menu.
 2. Choose **Build "Night Drive" step by step**.
-3. A card appears at the bottom right. Press **Listen** to hear the current step, **Next step** to add the next part and **Back** to undo it.
+3. Press **Listen** to start the drums. Pressing it again keeps the beat running. Use the top bar to stop.
+4. Press **Next step** to add a layer. During playback, it enters at the next eight-bar phrase and fades up over one bar. If you tap ahead, layers line up on successive phrases. **Back** revisits an explanation without undoing edits or removing layers.
+5. **Finish build** keeps your loop playing and opens the timeline. Choose **Play arrangement** to start the finished song from the beginning.
 
 Each step switches to the view that shows it best: the piano roll for a drum pattern, the synth for a sound, the arrangement for the timeline and automation, and Master for the final step. The steps for Night Drive:
 
 | Step | What it adds |
 | --- | --- |
 | 1 | Empty project at 128 BPM with eight scenes |
-| 2 | Kick: four on the floor with the 909 style kick, plus a distorted layer for the drop |
-| 3 | Hats, claps, ride and shaker patterns |
-| 4 | Rolling bass on the three 16ths between kicks |
-| 5 | Acid line: mono saw, high resonance, glide and accents |
-| 6 | Breakdown chords: F minor, D flat, A flat, E flat |
-| 7 | Drop stabs and a lead hook |
-| 8 | Build: snare roll from quarters to 32nds, riser, noise sweep |
-| 9 | Arrangement: 112 bars from intro to DJ friendly outro |
-| 10 | Automation: filters opening, the kick coming back filtered, the sweep rising |
-| 11 | Master bus settings, ready for mastering |
+| 2 | Short F kick, a pitch sweep that ends before the first bass pickup |
+| 3 | Soft brushes, shuffled ticks, dry claps and a short room sound |
+| 4 | Rounded bass with pickups between kicks |
+| 5 | A plucked question and two answers |
+| 6 | Four lower chords for the breakdown |
+| 7 | Hand drums to the left and a higher reply to the right |
+| 8 | A rising snare rhythm followed by a one-beat rest |
+| 9 | Arrangement with a drum intro and outro |
+| 10 | Filters, delay throws and changes in stereo position |
+| 11 | Light compression on the master |
 
 ## Open a finished song
 
@@ -40,8 +44,8 @@ Choose **Open "Night Drive"** from the folder menu. It loads the full arrangemen
 ## Render a song without opening the studio
 
 ```sh
-npm install --no-save playwright-core
-npx openprod render night-drive --master -9 -o night-drive.wav
+npm install --no-save --ignore-scripts playwright-core@1.62.1
+node bin/openprod.mjs render night-drive --master -12 -o night-drive.wav
 ```
 
 See [Command line](cli.md).

@@ -31,6 +31,14 @@ const OWN: Theme[] = [
     bg0: "#071015", bg1: "#14222b", bg2: "#1a2b36", bg3: "#243845", bg4: "#2f4655", line: "#03080b", line2: "#4a6577",
     text: "#eaf4f7", muted: "#a3bac5", dim: "#6c8794", accent: "#7ff5e0", accentText: "#03201a", warn: "#ffc46b", bad: "#ff6b6b",
     deckA: "#5cc8ff", deckB: "#ff6b9a", meterLo: "#5ef0b0", meterMid: "#f2dc6b", meterHi: "#ff6b6b", codeString: "#ffd9a0", codeNumber: "#a8dcff" } },
+  { ...base, name: "Studio Linen", size: 13, font: "rounded", radius: 8, density: 1.08, clipLight: 65, colors: {
+    bg0: "#eee7db", bg1: "#fffaf1", bg2: "#faf2e6", bg3: "#e8ddcc", bg4: "#e2d3bd", line: "#cdbfae", line2: "#a29480",
+    text: "#271e18", muted: "#584839", dim: "#615344", accent: "#913619", accentText: "#fffcf4", warn: "#815200", bad: "#a02019",
+    deckA: "#006667", deckB: "#a12a4e", meterLo: "#146f5c", meterMid: "#916000", meterHi: "#ad3023", codeString: "#8a3817", codeNumber: "#185c55" } },
+  { ...base, name: "Signal Terminal", size: 12, font: "mono", density: 0.93, radius: 1, clipSat: 52, clipLight: 62, colors: {
+    bg0: "#070e11", bg1: "#0a1417", bg2: "#102023", bg3: "#13272a", bg4: "#193538", line: "#354d50", line2: "#638585",
+    text: "#f1fff8", muted: "#c4e2d7", dim: "#adcac1", accent: "#a4ff82", accentText: "#082415", warn: "#ffdc76", bad: "#ff8585",
+    deckA: "#90f2ff", deckB: "#ffc287", meterLo: "#9aff99", meterMid: "#ffe08a", meterHi: "#ff8787", codeString: "#ffc18c", codeNumber: "#95ecff" } },
   { ...base, name: "Graphite", colors: {
     bg0: "#18191b", bg1: "#232427", bg2: "#2b2c30", bg3: "#36373c", bg4: "#424349", line: "#111214", line2: "#4a4b51",
     text: "#e4e5e7", muted: "#a2a4a9", dim: "#6f7177", accent: "#5ef0c0", accentText: "#06140f", warn: "#ffb02e", bad: "#ff5a4e",

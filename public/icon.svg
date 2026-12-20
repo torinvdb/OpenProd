@@ -1,41 +1,7 @@
-<svg width="512" height="512" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OpenProd">
-<defs>
-<radialGradient id="icon-disc" cx="50%" cy="50%" r="50%"><stop offset="0.3" stop-color="#16171b"/><stop offset="0.92" stop-color="#0b0b0d"/><stop offset="1" stop-color="#1d1e22"/></radialGradient>
-<linearGradient id="icon-label" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:#7ff5e0"/><stop offset="1" style="stop-color:#5cc8ff"/></linearGradient>
-<linearGradient id="icon-sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.03"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-<path id="icon-arc" d="M50 38.5 a11.5 11.5 0 1 1 -0.01 0"/>
-</defs>
-<circle cx="50" cy="50" r="48" fill="url(#icon-disc)"/>
-<g class="record-spin">
-<circle cx="50" cy="50" r="19" fill="none" stroke="#fff" stroke-opacity="0.05" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="20.29" fill="none" stroke="#fff" stroke-opacity="0.07" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="21.57" fill="none" stroke="#fff" stroke-opacity="0.1" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="22.86" fill="none" stroke="#fff" stroke-opacity="0.06" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="24.14" fill="none" stroke="#fff" stroke-opacity="0.09" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="25.43" fill="none" stroke="#fff" stroke-opacity="0.05" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="26.71" fill="none" stroke="#fff" stroke-opacity="0.07" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="28" fill="none" stroke="#fff" stroke-opacity="0.1" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="29.29" fill="none" stroke="#fff" stroke-opacity="0.06" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="30.57" fill="none" stroke="#fff" stroke-opacity="0.02" stroke-width="1.1"/>
-<circle cx="50" cy="50" r="31.86" fill="none" stroke="#fff" stroke-opacity="0.05" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="33.14" fill="none" stroke="#fff" stroke-opacity="0.07" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="34.43" fill="none" stroke="#fff" stroke-opacity="0.1" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="35.71" fill="none" stroke="#fff" stroke-opacity="0.06" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="37" fill="none" stroke="#fff" stroke-opacity="0.09" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="38.29" fill="none" stroke="#fff" stroke-opacity="0.02" stroke-width="1.1"/>
-<circle cx="50" cy="50" r="39.57" fill="none" stroke="#fff" stroke-opacity="0.07" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="40.86" fill="none" stroke="#fff" stroke-opacity="0.1" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="42.14" fill="none" stroke="#fff" stroke-opacity="0.06" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="43.43" fill="none" stroke="#fff" stroke-opacity="0.09" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="44.71" fill="none" stroke="#fff" stroke-opacity="0.05" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="46" fill="none" stroke="#fff" stroke-opacity="0.07" stroke-width="0.32"/>
-<circle cx="50" cy="50" r="16" fill="url(#icon-label)"/>
-<path d="M50 34 A16 16 0 0 1 66 50 L58 50 A8 8 0 0 0 50 42 Z" fill="#fff" fill-opacity="0.16"/>
-<text font-family="ui-sans-serif, system-ui, sans-serif" font-size="2.6" font-weight="700" letter-spacing="0.42" textLength="70" fill="#000" fill-opacity="0.55"><textPath href="#icon-arc">OPENPROD · FREE MUSIC STUDIO · </textPath></text>
-<circle cx="50" cy="50" r="5.2" fill="#000" fill-opacity="0.22"/>
-</g>
-<path d="M50 50 L13.34 19.64 A47.6 47.6 0 0 1 43.87 2.8 Z" fill="url(#icon-sheen)"/>
-<path d="M50 50 L86.41 80.66 A47.6 47.6 0 0 1 55.74 97.25 Z" fill="url(#icon-sheen)" transform="rotate(0)" opacity="0.6"/>
-<circle cx="50" cy="50" r="47.6" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="0.6"/>
-<circle cx="50" cy="50" r="1.7" fill="#050506"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="OpenProd"><g class="pressing">
+    <circle cx="40" cy="40" r="38" fill="#10141a" stroke="#cadbd9" stroke-width="3"/>
+    <circle cx="40" cy="40" r="27" fill="none" stroke="#bac9ce" stroke-width="3" opacity="0.8"/>
+
+    <circle cx="40" cy="40" r="16" fill="#5ef0c0"/>
+    <circle cx="40" cy="40" r="5" fill="#10141a"/>
+  </g></svg>

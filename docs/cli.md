@@ -41,7 +41,7 @@ It prints the length, the integrated loudness and the true peak of the result.
 npx openprod mix night-drive.wav second-sun.wav -o mix.wav --bars 16
 ```
 
-Both tracks are analysed, track A plays from a few bars before its end, auto mix blends into track B over the chosen number of bars, and the result is recorded. This runs in real time, so a 16 bar blend at 128 BPM takes about a minute.
+Both tracks are analysed, track A plays from a few bars before its end, auto mix blends into track B over the chosen number of bars, and the result is recorded. For `--bars 32`, the CLI picks the last eight-bar boundary with room for the blend. At 128 BPM the blend lasts 60 seconds, plus the lead and tail. The incoming deck keeps the matched tempo.
 
 | Option | Meaning |
 | --- | --- |

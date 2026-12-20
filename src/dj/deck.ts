@@ -25,6 +25,8 @@ export class Deck {
   syncLock = false;
   private posAt = 0; // audio clock time of the last position report
   private posRate = 0;
+  private launchToken = 0;
+  launchReport?: { token: number; scheduled: number; actual: number };
 
   track: DjTrack | null = null;
   buffer: AudioBuffer | null = null;
@@ -64,6 +66,7 @@ export class Deck {
     this.fxOut.connect(this.cueSend).connect(cueBus);
     this.buildFx();
     this.node.port.onmessage = (e) => {
+      if (e.data.launchReport?.token === this.launchToken) this.launchReport = e.data.launchReport;
       this.pos = e.data.pos;
       this.posAt = e.data.t ?? ctx.currentTime;
       this.posRate = e.data.r ?? 0;
@@ -73,7 +76,13 @@ export class Deck {
     this.send({ type: "keylock", on: this.keylock });
   }
 
-  private send(m: Record<string, unknown>) { this.node.port.postMessage(m); }
+  private send(m: Record<string, unknown>) {
+    if (["load","pause","seek","play"].includes(String(m.type))) {
+      this.launchToken++;
+      this.launchReport = undefined;
+    }
+    this.node.port.postMessage(m);
+  }
 
   load(track: DjTrack, buffer: AudioBuffer) {
     this.track = track;
@@ -93,6 +102,11 @@ export class Deck {
     if (!this.track || !this.quantize) return sec;
     const b = this.beatLen;
     return this.track.firstBeat + Math.round((sec - this.track.firstBeat) / b) * b;
+  }
+
+  launchAt(time: number) {
+    this.launchReport = undefined;
+    this.send({ type: "launch", token: ++this.launchToken, frame: Math.round(time * this.ctx.sampleRate), sec: this.cuePoint });
   }
 
   play() { if (!this.track) return; this.playing = true; this.send({ type: "play" }); this.onUpdate?.(); }
@@ -128,7 +142,22 @@ export class Deck {
     const cues = this.track.cues;
     const i = cues.findIndex((c) => c.n === n);
     if (clear) { if (i >= 0) { cues.splice(i, 1); this.onCuesChanged?.(this.track); } this.onUpdate?.(); return; }
-    if (i < 0) { cues.push({ n, sec: this.snap(this.posNow()) }); this.onCuesChanged?.(this.track); this.onUpdate?.(); return; }
+    if (i < 0) {
+      const loop = this.loop;
+      if (loop && loop[0] >= 0 && loop[1] <= this.track.duration) cues.push({ n, sec: loop[0], end: loop[1] });
+      else cues.push({ n, sec: Math.max(0,this.snap(this.posNow())) });
+      this.onCuesChanged?.(this.track); this.onUpdate?.(); return;
+    }
+    const cue = cues[i];
+    if (cue.end !== undefined && cue.end > cue.sec && cue.end <= this.track.duration) {
+      this.loop = [cue.sec, cue.end];
+      this.send({ type: "loop", loop: this.loop });
+      this.seek(cue.sec);
+      if (!this.playing) this.play();
+      this.onUpdate?.();
+      return;
+    }
+    if (this.loop) this.beatloop(null);
     // Playing and quantized: land on the beat so the mix stays in phase.
     if (this.playing && this.quantize) {
       let d = this.phase() - this.phase(cues[i].sec);

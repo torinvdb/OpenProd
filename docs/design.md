@@ -46,7 +46,7 @@ UI (plain DOM, src/ui)  ->  Project (JSON)  ->  Engine (src/core/engine.ts)
 - **Themes.** Every color and size is a CSS variable set from a theme object (`src/ui/theme.ts`). Canvas views read the same values, so a theme changes waveforms, meters and jog wheels too. Imported themes are sanitized: only known keys, only colors and numbers in range.
 - **Playing notes.** `src/ui/keyboard.ts` is the one path for the on-screen keys, the computer keyboard and MIDI input. Synth and sampler notes are held (`Engine.noteOn` and `noteOff`) and end with the instrument's own release. Recording writes into the clip the track is playing, or starts a 4 bar clip on the current bar.
 - **DJ sync.** A locked deck follows the master deck (or the other playing deck, or the studio clock). Every 40 ms it matches the tempo exactly and corrects phase with a short rate bend when it drifts by more than about 3 ms; a jump larger than a quarter beat is fixed with a seek. Positions are extrapolated from the audio thread's last report so the comparison is not stale.
-- **Brand.** `src/record.ts` draws the record mark as SVG: grooves, label, text ring and a fixed sheen over a spinning disc. The same function makes the intro, the top bar logo and `public/icon.svg`.
+- **Brand.** `src/brand.ts` draws the wordmark and icons. `src/record.ts` draws the turntable controls. The visual clock in `src/motion.ts` carries arm position and platter speed across renders. It follows playback without changing audio scheduling.
 - **Automation.** Lanes hold `[beat, value]` points. While the arrangement plays (and in every offline render) the scheduler writes linear ramps to the channel's AudioParams in quarter-beat steps, skipping flat stretches. Synth cutoff and resonance are applied per note. Offline renders schedule in 16-beat chunks with `OfflineAudioContext.suspend`, because building a whole song's automation timeline up front is slow.
 - **Example songs.** `src/songs` builds projects from code, one step per part. The guided build replays the steps and switches to the view that shows each one. The same songs are rendered by the CLI and checked by tests.
 - **Formats.** WAV, AIFF and FLAC are encoded in `src/io/audio.ts` (FLAC with fixed predictors and Rice coding, no library). DJ exchange formats (Rekordbox XML, Traktor NML, Serato crates, M3U) are in `src/dj/library.ts`; the USB layout is in `src/dj/usb.ts`.
@@ -58,7 +58,7 @@ UI (plain DOM, src/ui)  ->  Project (JSON)  ->  Engine (src/core/engine.ts)
 - Audio tracks (recording and warping audio clips) are not in yet. Samples play through the drum machine and sampler.
 - Automation covers volume, a channel filter, pan, sends, and synth cutoff and resonance. Effect parameters are not automatable yet.
 - Key lock uses a simple granular shifter. It is fine for moderate tempo changes and gets grainy past about 10 percent.
-- Key detection uses a chroma profile match. It gets clear tonal music right but can land on the relative major or the fifth when a tuned kick, acid resonance or noise sweeps dominate (our own Night Drive reads as 7B instead of 4A).
+- Key detection uses a chroma profile match. It gets clear tonal music right but can land on the relative major or the fifth when a tuned kick, acid resonance or noise sweeps dominate (the original 0.3 Night Drive render read as 7B instead of 4A).
 - No plugin hosting yet. WebCLAP and WAM 2 are the candidates.
 - Ableton Link needs a native helper (browsers cannot open UDP sockets). MIDI clock covers sync today.
 

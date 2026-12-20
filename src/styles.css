@@ -58,26 +58,21 @@ input[type="range"] { accent-color: var(--accent); }
   background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--accent) 10%, var(--bg0)) 0%, var(--bg0) 60%); }
 .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; letter-spacing: 0.01em; }
 .brand.big { font-size: 34px; gap: 14px; }
-/* The record mark. It turns at 33 1/3 rpm while anything plays, and on hover. */
-.record-wrap { display: inline-block; width: 22px; height: 22px; flex: none; border-radius: 50%; }
-.record-wrap svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.record-spin { transform-origin: 50px 50px; animation: recspin 1.8s linear infinite; animation-play-state: paused; }
-.playing-any .brand .record-spin, .brand:hover .record-spin, .intro .record-spin { animation-play-state: running; }
-.brand .record-wrap { box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent); }
-@keyframes recspin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .record-spin { animation: none !important; } }
+/* The O and the p share the same geometry at every size. */
+.wordmark, .wordmark svg, .record-wrap, .record-wrap svg { display: block; width: 100%; }
+.wordmark .brand-small { display: none; }
+.brand .wordmark { width: 102px; }
+.pressing { transform-origin: 40px 40px; }
+.brand-arm { transform-origin: 97px 68px; }
+.record-wrap { border-radius: 50%; }
+.record-spin { transform-origin: 50px 50px; }
 
-/* Intro: the record drops in, spins up, then the name and start button appear. */
 .intro { position: relative; overflow: hidden; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; padding: 24px;
   background: radial-gradient(60% 50% at 50% 38%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%), radial-gradient(40% 40% at 85% 90%, color-mix(in srgb, var(--deck-b) 14%, transparent), transparent 70%), var(--bg0-s, var(--bg0)); }
 .intro .record-wrap { width: min(46vmin, 340px); height: min(46vmin, 340px); box-shadow: 0 30px 80px #000a, 0 0 0 1px #ffffff14, 0 0 90px color-mix(in srgb, var(--accent) 22%, transparent);
-  animation: recdrop 1.1s cubic-bezier(.2,.9,.2,1) both; }
-.intro .record-spin { animation: recspin 1.8s linear infinite, spinup 2.2s ease-in both; }
-@keyframes recdrop { from { transform: translateY(-14vh) scale(0.6) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes spinup { from { animation-timing-function: ease-in; } }
-.intro h1 { margin: 0; font-size: clamp(34px, 7vmin, 56px); letter-spacing: -0.01em; font-weight: 800; animation: fadeup .8s .6s both; }
-.intro h1 span { background: linear-gradient(90deg, var(--accent), var(--deck-a)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.intro p, .intro .btn { animation: fadeup .8s .9s both; }
+}
+.intro h1 { margin: 0; width: min(68vw, 57vmin, 325px); }
+.intro p, .intro .btn { animation: fadeup .35s ease-out both; }
 @keyframes fadeup { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* ---------- shell ---------- */
@@ -441,7 +436,10 @@ body.learning [data-control] { outline: 2px dashed var(--warn); outline-offset: 
   :root { --d: 1.15; }
   .top { gap: 2px; padding: 3px; }
   .tgroup { padding: 0 3px; border: 0; }
-  .proj-name, .swing, .sig, .brand-name, .brandgroup .btn:not(:first-of-type) { display: none; }
+  .brand .wordmark { width: 22px; }
+  .brand .wordmark svg:first-child { display: none; }
+  .brand .wordmark .brand-small { display: block; }
+  .proj-name, .swing, .sig, .brandgroup .btn:not(:first-of-type) { display: none; }
   .views { order: 10; width: 100%; margin-left: 0; overflow-x: auto; }
   .tab { flex: 1; }
   .work.with-browser { grid-template-columns: 1fr; }
@@ -548,23 +546,22 @@ body.learning [data-control] { outline: 2px dashed var(--warn); outline-offset: 
 .na-pivot { fill: #2b3036; stroke: currentColor; stroke-width: 0.7; }
 .na-arm { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .na-head { fill: currentColor; }
-.needle-arm { transform-origin: 20.2px 3.6px; transform: rotate(-32deg); transition: transform 0.5s cubic-bezier(.3, 1.5, .5, 1); }
-.needle.is-playing .needle-arm { transform: rotate(0deg); }
+.needle-arm { transform-origin: 20.2px 3.6px; }
 .needle-disc { transform-origin: 10px 13px; }
-.needle.is-playing .needle-disc { animation: recspin 1.8s linear infinite; }
-.btn:hover .needle:not(.is-playing) .needle-arm { transform: rotate(-20deg); }
 .tbtn.play .needle { width: 1.9em; height: 1.9em; }
 .big-btn .needle { width: 2.2em; height: 2.2em; }
-.big-btn.play.on .nd-disc { fill: #0b0b0d; }
+.btn:is(.play.on, .primary) .nd-label { fill: var(--accent); }
+.btn:is(.play.on, .primary) .nd-groove { stroke: var(--accent); }
+.btn.play.on .na-head, .btn.primary .na-head { stroke: var(--accent); stroke-width: 0.4; }
+
 
 /* Intro tonearm: rests off the record, swings on when you start. */
 .intro-stage { position: relative; }
 .intro-arm { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.ia-arm { transform-origin: 104px 2px; transform: rotate(24deg); transition: transform 0.9s cubic-bezier(.25, 1.2, .4, 1); filter: drop-shadow(0 6px 8px #0009); }
-.intro.dropping .ia-arm { transform: rotate(0deg); }
+.ia-arm { transform-origin: 105px 7px; }
 .intro .btn.primary.big { transition: transform .2s; }
 .intro.dropping .btn.primary.big { transform: scale(0.96); }
-@media (prefers-reduced-motion: reduce) { .needle-arm, .ia-arm { transition: none; } .needle.is-playing .needle-disc { animation: none; } }
+
 .needle.mini { width: 1.35em; height: 1.35em; }
 .launch .needle .nd-disc { fill: transparent; }
 

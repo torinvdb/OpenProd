@@ -83,7 +83,7 @@ export function sessionView(): HTMLElement {
       });
       if (clip) {
         cell.append(
-          button(needle(playing, "mini"), (e) => { e.stopPropagation(); eng.launch(t.id, playing ? null : si); if (!eng.playing && !playing) app.play(); app.render(); }, { class: "launch", title: playing ? "Stop clip" : "Launch clip" }),
+          button(needle(playing, "mini", `clip-${t.id}-${si}`), (e) => { e.stopPropagation(); eng.launch(t.id, playing ? null : si); if (!eng.playing && !playing) app.play(); app.render(); }, { class: "launch", title: playing ? "Stop clip" : "Launch clip" }),
           h("span", { class: "clip-name" }, clip.name),
           miniRoll(clip.notes, clip.len),
         );
@@ -93,7 +93,7 @@ export function sessionView(): HTMLElement {
       grid.append(cell);
     }
     grid.append(h("div", { class: "cell scene" },
-      button(needle(false, "mini"), () => { eng.launchScene(si); if (!eng.playing) app.play(); app.render(); }, { class: "launch", title: `Launch ${scene}`, id: `[Scene].launch_${si + 1}` }),
+      button(needle(eng.playing && p.tracks.some(t => t.slots[si] && eng.slot(t.id).playing === si), "mini"), () => { eng.launchScene(si); if (!eng.playing) app.play(); app.render(); }, { class: "launch", title: `Launch ${scene}`, id: `[Scene].launch_${si + 1}` }),
       h("span", { class: "scene-name", contentEditable: "true", onblur: (e: Event) => { app.checkpoint(); p.scenes[si] = (e.target as HTMLElement).textContent?.trim() || scene; app.changed({ render: false }); } }, scene),
       h("span", { class: "dim xs" }, String(si + 1))));
   });

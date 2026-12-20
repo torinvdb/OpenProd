@@ -27,18 +27,18 @@ export async function usbFiles(tracks: DjTrack[], playlists: Playlist[], audio: 
   for (const t of tracks) {
     const blob = await audio(t.id);
     if (!blob) { missing++; continue; }
-    let base = safe(t.artist ? `${t.artist} - ${t.title}` : t.title), name = `${base}.${extOf(t.file)}`;
+    let base = safe(t.artist ? `${(t.artist+" - "+t.title).replace(/[\r\n]/g," ")}` : t.title), name = `${base}.${extOf(t.file)}`;
     for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k}).${extOf(t.file)}`;
     used.add(name.toLowerCase());
     names.set(t.id, name);
     files.push({ path: `OpenProd/Music/${name}`, data: blob });
   }
-  const have = tracks.filter((t) => names.has(t.id)).map((t) => ({ ...t, file: names.get(t.id)! }));
+  const have: DjTrack[] = tracks.filter((t) => names.has(t.id)).map((t) => ({ ...t, relative: undefined, file: names.get(t.id)! }));
   const byId = new Map(have.map((t) => [t.id, t]));
   const lists = [{ id: "all", name: "All tracks", tracks: have.map((t) => t.id) }, ...playlists];
   for (const p of lists) {
     const ts = p.tracks.map((id) => byId.get(id)).filter((t): t is DjTrack => !!t);
-    files.push({ path: `OpenProd/Playlists/${safe(p.name)}.m3u8`, data: "#EXTM3U\n" + ts.map((t) => `#EXTINF:${Math.round(t.duration)},${t.artist} - ${t.title}\n../Music/${t.file}`).join("\n") + "\n" });
+    files.push({ path: `OpenProd/Playlists/${safe(p.name)}.m3u8`, data: "#EXTM3U\n" + ts.map((t) => `#EXTINF:${Math.round(t.duration)},${(t.artist+" - "+t.title).replace(/[\r\n]/g," ")}\n../Music/${t.file}`).join("\n") + "\n" });
     files.push({ path: `_Serato_/Subcrates/OpenProd%%${safe(p.name)}.crate`, data: toSeratoCrate(ts.map((t) => `OpenProd/Music/${t.file}`)) });
   }
   // Absolute paths for Rekordbox and Traktor assume macOS (/Volumes/NAME). On Windows, fix the drive letter in Rekordbox's settings.
@@ -97,7 +97,7 @@ export async function readFolder(dir: Dir): Promise<File[]> {
   return out;
 }
 
-const relPath = (f: File) => (f as File & { relPath?: string }).relPath || f.webkitRelativePath || f.name;
+export const relPath = (f: File) => (f as File & { relPath?: string }).relPath || f.webkitRelativePath || f.name;
 
 // Sorts a list of files from a folder pick into audio, playlists and collection files.
 export async function scanFiles(files: File[]): Promise<FolderScan> {
@@ -105,6 +105,7 @@ export async function scanFiles(files: File[]): Promise<FolderScan> {
   for (const f of files) {
     const p = relPath(f), lower = p.toLowerCase();
     if (AUDIO_EXT.test(f.name)) scan.audio.push(f);
+    else if (f.size>4194304 && /\.(m3u8?|crate|xml)$/.test(lower)) throw Error("Collection too large");
     else if (/\.m3u8?$/.test(lower)) { const r = fromM3u(await f.text()); scan.playlists.push({ name: f.name.replace(/\.m3u8?$/i, ""), files: r.files }); }
     else if (lower.endsWith(".crate") && lower.includes("subcrates")) {
       const name = f.name.replace(/\.crate$/i, "").split("%%").pop()!;

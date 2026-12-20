@@ -1,3 +1,5 @@
+import { unpack } from "./io/portable.ts";
+import { inheritRender } from "./io/render-info.ts";
 // window.openprodApi: a small, stable surface for scripts, tests and AI agents.
 // Everything here is also reachable from the UI; nothing needs a server.
 import { app, type View } from "./ui/app.ts";
@@ -23,6 +25,7 @@ export const api = {
   version: 1,
   // ----- project -----
   project: (): Project => app.project,
+  async importProject(raw: string) { app.setProject(await unpack(raw, app.ctx)); await app.ensureSamples(); },
   load(p: Project | string) { app.setProject(typeof p === "string" ? JSON.parse(p) : p); },
   save: () => JSON.stringify(app.project),
   view(v: View) { app.view = v; app.render(); },
@@ -54,9 +57,9 @@ export const api = {
     if (opts.master !== undefined && !Number.isFinite(opts.master)) throw new Error("master must be a loudness in LUFS, like -9");
     if (opts.master !== undefined) chs = masterChain(chs, b.sampleRate, { targetLufs: opts.master, amount: 1, ceiling, width: 1 }).out;
     else chs = limit(chs, b.sampleRate, ceiling);
-    return toBuffer(chs, b.sampleRate);
+    return inheritRender(toBuffer(chs, b.sampleRate), b);
   },
-  encode(b: AudioBuffer, format: ExportFormat = "wav24") { return encodeAudio(chans(b), b.sampleRate, format); },
+  encode(b: AudioBuffer, format: ExportFormat = "wav24") { return encodeAudio(chans(b), b.sampleRate, format, b); },
   measure(b: AudioBuffer) { const c = chans(b); return { lufs: integratedLufs(c, b.sampleRate), truePeakDb: toDb(truePeak(c)), seconds: b.duration }; },
 
   // ----- DJ, controllers -----

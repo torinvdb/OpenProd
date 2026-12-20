@@ -1,5 +1,14 @@
 import "./styles.css";
-import { NAME } from "./brand.ts";
+import "./simple.css";
+import "./songs.css";
+import "./bench.css";
+import "./looks.css";
+import { soundDesign } from "./ui/bench.ts";
+import { songBar } from "./ui/songBar.ts";
+import { beatProject, isBeat } from "./ui/beat.ts";
+import { beatView, choices, chooseMode, modeButton, narrowBeat, simple, type Route } from "./ui/simple.ts";
+import { reducedMotion, syncRecords } from "./motion.ts";
+import { NAME, wordmark } from "./brand.ts";
 import { app, type View } from "./ui/app.ts";
 import { SONGS, run } from "./songs/index.ts";
 import { api } from "./api.ts";
@@ -12,7 +21,7 @@ import { deviceView } from "./ui/devices.ts";
 import { mixerView } from "./ui/mixer.ts";
 import { codeView } from "./ui/code.ts";
 import { anyDeckPlaying, djView } from "./ui/dj.ts";
-import { introArm, needle, recordEl } from "./record.ts";
+import { introArm, needle, recordEl, ringText } from "./record.ts";
 import { attachEngine, vizPanel } from "./ui/viz.ts";
 import { masterView } from "./ui/master.ts";
 import { bridge, fileMenu, openFile, saveFile, settingsPanel } from "./ui/files.ts";
@@ -23,7 +32,7 @@ import { themePanel } from "./ui/themeEditor.ts";
 import { keyboardDock, keys as kbd, noteOff, noteOn, setSustain, toggleKeys, allNotesOff } from "./ui/keyboard.ts";
 
 const VIEWS: [View, string, string][] = [
-  ["session", "Session", "1"], ["arrange", "Arrange", "2"], ["code", "Code", "3"], ["mix", "Mixer", "4"], ["dj", "DJ", "5"], ["master", "Master", "6"],
+  ["session", "Session", "1"], ["arrange", "Arrange", "2"], ["code", "Code", "3"], ["mix", "Mixer", "4"], ["dj", "DJ", "5"], ["master", "Master", "6"], ["sound", "Sound Design", "7"],
 ];
 let settingsOpen = false;
 let themeOpen = false;
@@ -32,9 +41,12 @@ let detailH = Number(localStorage.getItem("openprod-detail-h")) || 300;
 
 function transport() {
   const eng = app.engine, p = app.project;
+  // Refresh clip needles when a queued scene actually enters, including a queued stop.
+  const pending = app.view === "session" ? p.tracks.map(t => eng.slot(t.id)).filter(s => s.queued !== null) : [];
   const pos = h("span", { class: "lcd pos", title: "Position: bar . beat . sixteenth" }, "1. 1. 1");
   const tick = () => {
     if (!pos.isConnected) return;
+    if (pending.some(s => s.queued === null)) { app.render(); return; }
     const b = eng.beat;
     pos.textContent = `${Math.floor(b / 4) + 1}. ${Math.floor(b % 4) + 1}. ${Math.floor((b % 1) * 4) + 1}`;
     requestAnimationFrame(tick);
@@ -65,22 +77,33 @@ function transport() {
 }
 
 function shell(): HTMLElement {
-  const nav = h("nav", { class: "views" }, ...VIEWS.map(([v, label, key]) => h("button", { class: `tab ${app.view === v ? "on" : ""}`, title: `${label} (${key})`, onclick: () => { app.view = v; app.render(); } }, label)));
+  const compatible = isBeat(app.project);
+  if (simple.active && compatible && app.view === "session") {
+    return h("div", { class: "simple-shell" },
+      beatView(() => { themeOpen = true; app.render(); }),
+      themeOpen ? themePanel(() => { themeOpen = false; app.render(); }) : null);
+  }
+  simple.active = false;
+  const nav = h("nav", { class: "views", "aria-label": "Workspaces" }, ...VIEWS.map(([v, label, key]) => h("button", { class: `tab ${app.view === v ? "on" : ""}`, title: `${label} (${key})`, onclick: () => { app.view = v; app.rememberView(); app.render(); } }, label)));
   const top = h("header", { class: "top" },
     h("div", { class: "tgroup brandgroup" },
-      h("div", { class: "brand", title: `${NAME}: free, open source music studio` }, recordEl({ id: "top", ring: false, grooves: 14 }), h("span", { class: "brand-name" }, NAME)),
+      h("div", { class: "brand", title: `${NAME}: free, open source music studio` }, wordmark(app.engine.playing || anyDeckPlaying(), true)),
       button(icon("folder"), (e) => { (e.currentTarget as HTMLElement).parentElement!.append(fileMenu()); }, { class: "xs ghost", title: "Open, save and export" }),
-      button(icon("undo"), () => app.undo(), { class: "xs ghost", title: "Undo (Ctrl+Z)" }),
-      button(icon("redo"), () => app.redo(), { class: "xs ghost", title: "Redo (Ctrl+Shift+Z)" }),
-      h("input", { class: "proj-name", value: app.project.name, title: "Project name", onchange: (e: Event) => { app.project.name = (e.target as HTMLInputElement).value; app.changed({ render: false }); } })),
-    ...transport(), nav,
+      compatible ? modeButton() : null),
+    songBar(), nav,
     h("div", { class: "tgroup top-right" },
-      button(icon("wave"), () => { vizOpen = true; app.render(); }, { class: `xs ghost ${vizOpen ? "on" : ""}`, title: "Visualizer (V)" }),
-      button(icon("piano"), () => toggleKeys(), { class: `xs ghost ${kbd.open ? "on" : ""}`, title: "Keyboard: play and record notes" }),
-      button(icon("side"), () => toggleBrowser(), { class: `xs ghost ${browser.open ? "on" : ""}`, title: "Sound browser (B)" }),
       button(icon("palette"), () => { themeOpen = true; app.render(); }, { class: "xs ghost", title: "Appearance and themes" }),
       button(icon("gear"), () => { settingsOpen = true; app.render(); }, { class: "xs ghost", title: "MIDI, audio, OSC and other apps" })));
 
+  top.append(h("div", { class: "control-row", role: "group", "aria-label": "Playback and workspace controls" },
+    ...transport(),
+    h("div", { class: "tgroup workspace-tools" },
+      button(icon("wave"), () => { vizOpen = true; app.render(); }, { class: `xs ghost ${vizOpen ? "on" : ""}`, title: "Visualizer (V)" }),
+      button(icon("piano"), () => toggleKeys(), { class: `xs ghost ${kbd.open ? "on" : ""}`, title: "Keyboard: play and record notes" }),
+      button(icon("side"), () => toggleBrowser(), { class: `xs ghost ${browser.open ? "on" : ""}`, title: "Sound browser (B)" }),
+      button(icon("undo"), () => app.undo(), { class: "xs ghost", title: "Undo (Ctrl+Z)" }),
+      button(icon("redo"), () => app.redo(), { class: "xs ghost", title: "Redo (Ctrl+Shift+Z)" }),
+    )));
   let center: HTMLElement;
   if (app.view === "session" || app.view === "arrange") {
     const tabs = h("div", { class: "detail-tabs" },
@@ -105,7 +128,7 @@ function shell(): HTMLElement {
     center = h("main", { class: "split", style: `--detail-h:${detailH}px` }, app.view === "session" ? sessionView() : arrangeView(), handle,
       h("section", { class: "detail" }, tabs, app.detail === "clip" ? clipEditor() : deviceView()));
   } else {
-    center = h("main", { class: `view-${app.view}-wrap` }, app.view === "code" ? codeView() : app.view === "mix" ? mixerView() : app.view === "dj" ? djView() : masterView());
+    center = h("main", { class: `view-${app.view}-wrap` }, app.view === "sound" ? soundDesign() : app.view === "code" ? codeView() : app.view === "mix" ? mixerView() : app.view === "dj" ? djView() : masterView());
   }
   const showBrowser = browser.open && app.view !== "dj" && app.view !== "master";
   const showKeys = kbd.open && app.view !== "dj" && app.view !== "master";
@@ -135,11 +158,14 @@ function statusBar() {
 function render() {
   const root = document.getElementById("app")!;
   // Keep the scroll position of panels that survive a re-render.
-  const keep = [...root.querySelectorAll<HTMLElement>(".scroll, .arr-scroll, .roll-wrap, .devices, .lib, .br-items, .lib-list")].map((e) => [e.className, e.scrollLeft, e.scrollTop] as const);
+  const keep = [...root.querySelectorAll<HTMLElement>(".scroll, .arr-scroll, .roll-wrap, .beat-page, .view-sound-wrap, .devices, .lib, .br-items, .lib-list")].map((e) => [e.className, e.scrollLeft, e.scrollTop] as const);
   const active = document.activeElement as HTMLTextAreaElement | null;
+  const focused = active?.matches("button.play:focus-visible, .transport button:focus-visible, .beat-page button, .mode-btn") ? active.dataset.control : null;
   const caret = active?.classList.contains("code-in") ? [active.selectionStart, active.selectionEnd] : null;
   Controls.unregister("[");
   root.replaceChildren(shell());
+  syncRecords(root);
+  if (focused) root.querySelector<HTMLElement>(`[data-control="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   if (caret) {
     const ta = root.querySelector<HTMLTextAreaElement>(".code-in");
     if (ta) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]); }
@@ -155,13 +181,17 @@ const PIANO = "awsedftgyhujkolp;";
 const held = new Map<string, number>();
 function keys(e: KeyboardEvent) {
   const tgt = e.target as HTMLElement;
-  if (tgt.closest("input, textarea, select, [contenteditable]")) return;
+  if (tgt.closest("input, textarea, select, dialog, [contenteditable]")) return;
+  if (e.key === " " && tgt.closest(".song-bar button, .mode-btn")) return;
+  if (e.key === " " && tgt.closest(".modal button, .views button, .bench button")) return;
+  if (simple.active && e.key === " " && tgt.closest("button")) return;
   if (e.key === " ") { e.preventDefault(); app.toggle(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? app.redo() : app.undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); app.redo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveFile(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); openFile(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (simple.active) return;
   const v = VIEWS.find(([, , k]) => k === e.key);
   if (v) { app.view = v[0]; app.render(); return; }
   if (e.key === "Escape" && vizOpen) { vizOpen = false; app.render(); return; }
@@ -189,56 +219,97 @@ async function start() {
   applyTheme();
   const root = document.getElementById("app")!;
   const stage = h("div", { class: "intro-stage" }, recordEl({ id: "intro" }));
+  stage.dataset.turn = "intro";
   stage.append(introArm());
-  root.replaceChildren(h("div", { class: "intro" },
-    stage,
-    h("h1", null, "Open", h("span", null, "Prod")),
-    h("p", { class: "muted" }, "Make, play, mix and master music. Free and open source, in your browser."),
-    button(h("span", null, needle(false), "Start the studio"), async (e) => {
-      // Drop the needle, then start.
-      const intro = (e.currentTarget as HTMLElement).closest(".intro");
-      intro?.classList.add("dropping");
-      intro?.querySelector(".needle")?.classList.add("is-playing");
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) await new Promise((r) => setTimeout(r, 950));
-      try {
-        await app.boot();
-      } catch (e) {
-        toast(`Audio could not start: ${e instanceof Error ? e.message : e}`, "error");
-        return;
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => syncRecords(root));
+  const open = async (route: Route, e: MouseEvent) => {
+    const startButton = e.currentTarget as HTMLButtonElement;
+    const intro = startButton.closest(".intro")!;
+    if (intro.hasAttribute("aria-busy")) return;
+    intro.setAttribute("aria-busy", "true");
+    startButton.disabled = true;
+    intro.classList.add("dropping");
+    const setDrop = (on: boolean) => {
+      for (const el of intro.querySelectorAll("[data-turn], .needle")) el.classList.toggle("is-playing", on);
+      syncRecords(root);
+    };
+    setDrop(true);
+    try {
+      // Unlock Web Audio in the user gesture. Opening the studio does not play a song.
+      const wait = reducedMotion() || route !== "studio" ? 0 : 950;
+      await Promise.all([app.boot(), new Promise(r => setTimeout(r, wait))]);
+    } catch (e) {
+      setDrop(false);
+      intro.classList.remove("dropping");
+      intro.removeAttribute("aria-busy");
+      startButton.disabled = false;
+      toast(`Audio could not start: ${e instanceof Error ? e.message : e}`, "error");
+      return;
+    }
+    // Check again after boot in case another tab saved a project during startup.
+    const fresh = !app.songId && app.status !== "Save failed";
+    if (route === "beat" && fresh) app.setProject(beatProject());
+    if ((route === "beat" || route === "resume") && isBeat(app.project)) {
+      chooseMode(true);
+      if (route === "beat" && fresh) {
+        app.save();
+        app.play(0);
       }
-      app.on(render);
-      attachEngine();
-      // Handy for scripting from the browser console: openprod.engine, openprod.project, ...
-      (window as unknown as { openprod: typeof app }).openprod = app;
-      Object.assign(window, { openprodApi: api, openprodSongs: { SONGS, run, startGuide, finishSong, guide } });
-      bridge.onStatus = () => app.render();
-      // OSC: /openprod/play, /openprod/stop, /openprod/tempo <bpm>, /openprod/scene <n>. Beats go back out as /openprod/beat.
-      bridge.onMessage = (address, a) => {
-        if (address === "/openprod/play") app.play();
-        else if (address === "/openprod/stop") app.stop();
-        else if (address === "/openprod/tempo" && Number(a[0]) >= 20) { app.engine.setTempo(Number(a[0])); app.render(); }
-        else if (address === "/openprod/scene") { app.engine.launchScene(Math.max(0, Number(a[0]) - 1)); if (!app.engine.playing) app.play(); }
-      };
-      let lastBeat = -1;
-      const beatOut = () => {
-        if (bridge.status === "on" && app.engine.playing) {
-          const b = Math.floor(app.engine.beat);
-          if (b !== lastBeat) { lastBeat = b; bridge.send("/openprod/beat", b, (b % 4) + 1, app.project.bpm); }
-        }
-        requestAnimationFrame(beatOut);
-      };
+    } else if (route === "guide" && fresh) startGuide(SONGS[0]);
+    else if (route === "dj") app.view = "dj";
+    else if (route === "sound") {
+      const synth = app.project.tracks.find(t => t.instrument.type === "synth" && !t.code);
+      if (synth) {
+        app.selTrack = synth.id;
+        app.detail = "device";
+        app.view = "sound";
+        kbd.open = true;
+      }
+    } else if (isBeat(app.project)) {
+      chooseMode(false);
+      app.engine.launchScene(0);
+    }
+    if (route === "studio" && app.songId) app.recallView();
+    if (isBeat(app.project)) app.selClip = app.project.tracks[0].slots[0]!.id;
+    app.on(render);
+    narrowBeat.addEventListener("change", () => { if (simple.active) render(); });
+    attachEngine();
+    // Handy for scripting from the browser console: openprod.engine, openprod.project, ...
+    (window as unknown as { openprod: typeof app }).openprod = app;
+    Object.assign(window, { openprodApi: api, openprodSongs: { SONGS, run, startGuide, finishSong, guide } });
+    bridge.onStatus = () => app.render();
+    // OSC: /openprod/play, /openprod/stop, /openprod/tempo <bpm>, /openprod/scene <n>. Beats go back out as /openprod/beat.
+    bridge.onMessage = (address, a) => {
+      if (address === "/openprod/play") app.play();
+      else if (address === "/openprod/stop") app.stop();
+      else if (address === "/openprod/tempo" && Number(a[0]) >= 20) { app.engine.setTempo(Number(a[0])); app.render(); }
+      else if (address === "/openprod/scene") { app.engine.launchScene(Math.max(0, Number(a[0]) - 1)); if (!app.engine.playing) app.play(); }
+    };
+    let lastBeat = -1;
+    const beatOut = () => {
+      if (bridge.status === "on" && app.engine.playing) {
+        const b = Math.floor(app.engine.beat);
+        if (b !== lastBeat) { lastBeat = b; bridge.send("/openprod/beat", b, (b % 4) + 1, app.project.bpm); }
+      }
       requestAnimationFrame(beatOut);
-      render();
-      document.addEventListener("keydown", keys);
-      document.addEventListener("keyup", keysUp);
-      addEventListener("blur", () => { held.clear(); allNotesOff(); });
-      app.onMidiNote = (pitch, vel, on) => (on ? noteOn(pitch, vel) : noteOff(pitch));
-      app.onMidiCC = (cc, v) => { if (cc === 64) setSustain(v >= 0.5); else if (cc === 123) allNotesOff(); };
-      app.midi.onChange = () => app.render();
-      // Ask for MIDI quietly when the browser already granted it.
-      navigator.permissions?.query({ name: "midi" as PermissionName }).then((s) => { if (s.state === "granted") app.midi.init(); }).catch(() => {});
-    }, { class: "primary big" }),
-    h("p", { class: "muted xs" }, "Audio needs one click to start. Everything stays on your device.")));
+    };
+    requestAnimationFrame(beatOut);
+    render();
+    document.addEventListener("keydown", keys);
+    document.addEventListener("keyup", keysUp);
+    addEventListener("blur", () => { held.clear(); allNotesOff(); });
+    app.onMidiNote = (pitch, vel, on) => (on ? noteOn(pitch, vel) : noteOff(pitch));
+    app.onMidiCC = (cc, v) => { if (cc === 64) setSustain(v >= 0.5); else if (cc === 123) allNotesOff(); };
+    app.midi.onChange = () => app.render();
+    // Ask for MIDI quietly when the browser already granted it.
+    navigator.permissions?.query({ name: "midi" as PermissionName }).then((s) => { if (s.state === "granted") app.midi.init(); }).catch(() => {});
+  };
+  root.replaceChildren(h("div", { class: "intro welcome" },
+    stage, h("span", { class: "static-label" }, ringText),
+    h("div", { class: "intro-name" }, wordmark(), h("h1", null, "Make, play, mix, and master music your way")),
+    choices(open),
+    button(h("span", null, needle(false), "Start the studio"), e => open("studio", e), { class: "big studio-entry" })));
+  syncRecords(root);
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 

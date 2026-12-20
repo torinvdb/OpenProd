@@ -1,4 +1,5 @@
 import type { DrumParams, SamplerParams, SynthParams, Wave, Zone } from "./project.ts";
+import { depths, loopCopy, maxRoutes, validRoute } from "./routing.ts";
 import { mtof } from "./util.ts";
 
 export type Trigger = { time: number; pitch: number; vel: number; dur: number; params?: Record<string, number | string> };
@@ -65,7 +66,7 @@ function adsr(g: AudioParam, t: number, dur: number, peak: number, a: number, d:
 
 // Subtractive synth with two oscillators, sub, noise, FM, unison and a modulated filter.
 export class Synth implements Instrument {
-  private voices = new Set<{ stop: (t: number) => void; release: (t: number) => void; end: number; pitch: number }>();
+  private voices = new Set<{ update: () => void; stop: (t: number) => void; release: (t: number) => void; end: number; pitch: number }>();
   private lastPitch = 60;
   constructor(private ctx: BaseAudioContext, private out: AudioNode, public p: SynthParams) {}
 
@@ -85,7 +86,14 @@ export class Synth implements Instrument {
     filt.Q.value = res;
     const pan = ctx.createStereoPanner();
     pan.pan.value = Number(pr.pan ?? 0) * 2 - (pr.pan === undefined ? 0 : 1);
-    filt.connect(vca).connect(pan).connect(this.out);
+    const level = ctx.createGain();
+    const initialGain = p.gain || 1;
+    level.gain.value = p.gain / initialGain;
+    filt.connect(vca).connect(level).connect(pan).connect(this.out);
+    const refresh: (() => void)[] = [];
+    const smooth = (param: AudioParam, value: number) =>
+      param.setTargetAtTime(value, Math.max(ctx.currentTime, t), 0.012);
+    const frameGains: [AudioParam, number][] = [];
 
     const freq = mtof(tr.pitch);
     const startFreq = p.glide > 0 ? mtof(this.lastPitch) : freq;
@@ -96,19 +104,28 @@ export class Synth implements Instrument {
     const n = Math.max(1, Math.round(p.unison));
     for (let u = 0; u < n; u++) {
       const spread = n > 1 ? (u / (n - 1) - 0.5) * p.spread : 0;
-      for (const [wave, level, oct, det] of [
-        [p.wave1, 1 - p.mix, 0, 0],
+      for (const [wave, level, oct, det, partials, frame] of [
+        [p.wave1, 1 - p.mix, 0, 0, p.harmonics, p.frameB ? 0 : undefined],
+        [p.wave1, p.frameB ? 1 - p.mix : 0, 0, 0, p.frameB, 1],
         [p.wave2, p.mix, p.octave2, p.detune],
-      ] as [Wave, number, number, number][]) {
+      ] as [Wave, number, number, number, number[]?, number?][]) {
         if (level <= 0.001) continue;
         const o = ctx.createOscillator();
-        setWave(ctx, o, wave);
+        if (partials?.length) {
+          const im = Float32Array.of(0, ...partials.slice(0, 8));
+          o.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(im.length), im));
+        } else setWave(ctx, o, wave);
         o.detune.value = spread + det + oct * 1200;
         o.frequency.setValueAtTime(startFreq, t);
         if (p.glide > 0) o.frequency.exponentialRampToValueAtTime(freq, t + p.glide);
         const g = ctx.createGain();
         g.gain.value = (level / Math.sqrt(n)) * 0.5;
-        o.connect(g).connect(filt);
+        if (frame !== undefined) {
+          const cross = ctx.createGain();
+          frameGains.push([cross.gain, frame]);
+          cross.gain.value = Math.abs((p.morph ?? 0) - (1 - frame));
+          o.connect(g).connect(cross).connect(filt);
+        } else o.connect(g).connect(filt);
         nodes.push(o);
         pitchParams.push(o.detune);
       }
@@ -143,6 +160,7 @@ export class Synth implements Instrument {
     if (p.lfoCutoff > 0 || p.lfoPitch > 0) {
       const lfo = ctx.createOscillator();
       lfo.frequency.value = p.lfoRate;
+      refresh.push(() => smooth(lfo.frequency, p.lfoRate));
       if (p.lfoCutoff > 0) {
         const g = ctx.createGain();
         g.gain.value = p.lfoCutoff * 2400; // cents
@@ -164,7 +182,45 @@ export class Synth implements Instrument {
     filt.frequency.setTargetAtTime(base + (peak - base) * p.fs, t + p.fa, Math.max(0.001, p.fd / 3));
     filt.frequency.setTargetAtTime(base, t + tr.dur, Math.max(0.001, p.fr / 4));
 
-    const gain = Number(pr.gain ?? 1) * p.gain * (0.3 + 0.7 * tr.vel);
+    // Route topology is captured at note-on. Depth and rate remain editable
+    // without replacing oscillators, envelopes or automation on held notes.
+    const routes = p.routes?.slice(0, maxRoutes).filter(validRoute) ?? [];
+    if (routes.length) {
+      const panBase = pan.pan.value;
+      const initial = depths(routes, p.lfoCutoff, p.lfoPitch, panBase);
+      const lfos = new Map<string, OscillatorNode>();
+      const amounts = routes.map((r, i) => {
+        const g = ctx.createGain();
+        g.gain.value = initial[i];
+        if (r.source === "velocity" || r.source === "key") {
+          const dc = ctx.createConstantSource();
+          dc.offset.value = r.source === "velocity" ? Math.min(1, Math.max(0, tr.vel))
+            : Math.min(1, Math.max(-1, (tr.pitch - 60) / 24));
+          dc.connect(g);
+          nodes.push(dc);
+        } else {
+          let osc = lfos.get(r.source);
+          if (!osc) {
+            osc = ctx.createOscillator();
+            osc.type = r.source;
+            osc.frequency.value = p.lfoRate;
+            lfos.set(r.source, osc);
+            nodes.push(osc);
+          }
+          osc.connect(g);
+        }
+        if (r.target === "pitch") for (const detune of pitchParams) g.connect(detune);
+        else g.connect(r.target === "cutoff" ? filt.detune : pan.pan);
+        return g.gain;
+      });
+      const legacy = [p.lfoCutoff, p.lfoPitch] as const;
+      refresh.push(() => {
+        for (const osc of lfos.values()) smooth(osc.frequency, p.lfoRate);
+        const values = depths(routes, ...legacy, panBase);
+        amounts.forEach((g, i) => smooth(g, values[i]));
+      });
+    }
+    const gain = Number(pr.gain ?? 1) * initialGain * (0.3 + 0.7 * tr.vel);
     const end = adsr(vca.gain, t, tr.dur, gain, att, p.d, p.s, rel);
     for (const nd of nodes) {
       nd.start(t);
@@ -173,6 +229,13 @@ export class Synth implements Instrument {
     const voice = {
       pitch: tr.pitch,
       end,
+      update: () => {
+        for (const apply of refresh) apply();
+        smooth(level.gain, Math.max(0, Math.min(1, p.gain)) / initialGain);
+        if (pr.resonance === undefined) smooth(filt.Q, Math.max(0.1, Math.min(25, p.res)));
+        if (pr.cutoff === undefined) smooth(filt.detune, 1200 * Math.log2(Math.max(40, p.cutoff) / Math.max(40, cutoff)));
+        for (const [g, frame] of frameGains) smooth(g, Math.abs((p.morph ?? 0) - (1 - frame)));
+      },
       stop: (at: number) => {
         vca.gain.cancelScheduledValues(at);
         vca.gain.setTargetAtTime(0, at, 0.008);
@@ -196,6 +259,8 @@ export class Synth implements Instrument {
     });
   }
 
+  update() { for (const v of this.voices) v.update(); }
+
   release(pitch: number, time: number) {
     for (const v of this.voices) if (v.pitch === pitch) v.release(time);
   }
@@ -205,10 +270,40 @@ export class Synth implements Instrument {
   }
 }
 
+// Keep the stop fade separate from note envelopes, including attacks in progress.
+// A restart gets a fresh bus so its first note is never faded.
+class VoiceBus {
+  private gain?: GainNode;
+  private live = new Map<AudioScheduledSourceNode, number>();
+
+  input(out: AudioNode) {
+    if (!this.gain) {
+      this.gain = out.context.createGain();
+      this.gain.connect(out);
+    }
+    return this.gain;
+  }
+
+  track(source: AudioScheduledSourceNode, start: number) {
+    this.live.set(source, start);
+    source.addEventListener("ended", () => this.live.delete(source));
+  }
+
+  stopAll(time: number) {
+    if (!this.gain) return;
+    const end = time + 0.008;
+    this.gain.gain.setValueAtTime(1, time);
+    this.gain.gain.linearRampToValueAtTime(0, end);
+    for (const [source, start] of this.live) source.stop(start >= time ? time : end);
+    this.live.clear();
+    this.gain = undefined;
+  }
+}
+
 // Synthesized drum kit. Pads can be replaced by samples.
 export class Drums implements Instrument {
   samples = new Map<number, AudioBuffer>();
-  private live = new Set<AudioScheduledSourceNode>();
+  private bus = new VoiceBus();
   constructor(private ctx: BaseAudioContext, private out: AudioNode, public p: DrumParams) {}
 
   static padFor(nameOrPitch: string | number): number {
@@ -229,10 +324,9 @@ export class Drums implements Instrument {
     out.gain.value = pad.level * tr.vel * Number(pr.gain ?? 1);
     const pan = ctx.createStereoPanner();
     if (pr.pan !== undefined) pan.pan.value = Number(pr.pan) * 2 - 1;
-    out.connect(pan).connect(this.out);
+    out.connect(pan).connect(this.bus.input(this.out));
     const tune = Math.pow(2, (pad.tune + Number(pr.tune ?? 0)) / 12) * Number(pr.speed ?? 1);
     const dec = pad.decay * Number(pr.decay ?? 1);
-    const srcs: AudioScheduledSourceNode[] = [];
 
     const sample = this.samples.get(idx);
     if (sample) {
@@ -240,8 +334,8 @@ export class Drums implements Instrument {
       s.buffer = sample;
       s.playbackRate.value = tune;
       s.connect(out);
-      srcs.push(s);
       s.start(t);
+      this.bus.track(s, t);
     } else {
       const env = (g: AudioParam, peak: number, d: number) => {
         g.setValueAtTime(peak, t);
@@ -257,7 +351,7 @@ export class Drums implements Instrument {
         o.connect(g).connect(out);
         o.start(t);
         o.stop(t + d + 0.05);
-        srcs.push(o);
+        this.bus.track(o, t);
       };
       const nz = (type: BiquadFilterType, f: number, q: number, d: number, peak: number) => {
         const s = ctx.createBufferSource();
@@ -271,7 +365,7 @@ export class Drums implements Instrument {
         s.connect(fl).connect(g).connect(out);
         s.start(t, Math.random());
         s.stop(t + d + 0.05);
-        srcs.push(s);
+        this.bus.track(s, t);
       };
       const metal = (d: number, peak: number, hp: number) => {
         const g = ctx.createGain();
@@ -289,13 +383,13 @@ export class Drums implements Instrument {
           o.connect(og).connect(fl);
           o.start(t);
           o.stop(t + d + 0.05);
-          srcs.push(o);
+          this.bus.track(o, t);
         }
       };
       switch (pad.name) {
         case "bd": osc("sine", 48, 0.45 * dec, 1.2, 4); osc("triangle", 120, 0.02, 0.4); break;
         case "sd": osc("triangle", 185, 0.12 * dec, 0.6, 1.6); nz("highpass", 1200, 0.7, 0.18 * dec, 0.7); break;
-        case "cp": for (const off of [0, 0.011, 0.022]) { const tt = t + off; const s = ctx.createBufferSource(); s.buffer = noise(ctx); const fl = ctx.createBiquadFilter(); fl.type = "bandpass"; fl.frequency.value = 1200 * tune; fl.Q.value = 1.5; const g = ctx.createGain(); g.gain.setValueAtTime(0.9, tt); g.gain.exponentialRampToValueAtTime(0.001, tt + (off === 0.022 ? 0.2 * dec : 0.01)); s.connect(fl).connect(g).connect(out); s.start(tt, Math.random()); s.stop(tt + 0.3); srcs.push(s); } break;
+        case "cp": for (const off of [0, 0.011, 0.022]) { const tt = t + off; const s = ctx.createBufferSource(); s.buffer = noise(ctx); const fl = ctx.createBiquadFilter(); fl.type = "bandpass"; fl.frequency.value = 1200 * tune; fl.Q.value = 1.5; const g = ctx.createGain(); g.gain.setValueAtTime(0.9, tt); g.gain.exponentialRampToValueAtTime(0.001, tt + (off === 0.022 ? 0.2 * dec : 0.01)); s.connect(fl).connect(g).connect(out); s.start(tt, Math.random()); s.stop(tt + 0.3); this.bus.track(s, tt); } break;
         case "hh": metal(0.05 * dec, 0.5, 7000); break;
         case "oh": metal(0.35 * dec, 0.45, 6500); break;
         case "lt": osc("sine", 90, 0.35 * dec, 0.9, 1.5); break;
@@ -311,15 +405,10 @@ export class Drums implements Instrument {
         default: nz("lowpass", 900, 6, 0.8 * dec, 0.6); osc("sawtooth", 60, 0.8 * dec, 0.2, 8); break;
       }
     }
-    for (const s of srcs) {
-      this.live.add(s);
-      s.addEventListener("ended", () => this.live.delete(s));
-    }
   }
 
   stopAll(time: number) {
-    for (const s of this.live) try { s.stop(time); } catch { /* not started */ }
-    this.live.clear();
+    this.bus.stopAll(time);
   }
 }
 
@@ -327,7 +416,7 @@ export class Drums implements Instrument {
 export class Sampler implements Instrument {
   buffer: AudioBuffer | null = null;
   zones: { z: Zone; buf: AudioBuffer }[] = [];
-  private live = new Set<AudioBufferSourceNode>();
+  private bus = new VoiceBus();
   private held = new Map<number, { s: AudioBufferSourceNode; g: GainNode }[]>();
   constructor(private ctx: BaseAudioContext, private out: AudioNode, public p: SamplerParams) {}
 
@@ -352,12 +441,22 @@ export class Sampler implements Instrument {
   }
 
   play(tr: Trigger) {
+    if (this.p.layered) {
+      for (const { z, buf } of this.zones) {
+        if (tr.pitch >= z.lo && tr.pitch <= z.hi && tr.vel >= z.vlo && tr.vel <= z.vhi)
+          this.sample(tr, { buf, root: z.root }, z);
+      }
+      return;
+    }
     const z = this.pick(tr.pitch, tr.vel);
-    if (!z) return;
-    const { ctx, p } = this;
+    if (z) this.sample(tr, z);
+  }
+
+  private sample(tr: Trigger, z: { buf: AudioBuffer; root: number }, layer?: Zone) {
+    const ctx = this.ctx;
+    const p = layer ? { ...this.p, ...layer, gain: this.p.gain * (layer.gain ?? 1) } : this.p;
     const pr = tr.params ?? {};
     const s = ctx.createBufferSource();
-    s.buffer = z.buf;
     s.loop = p.loop;
     s.playbackRate.value = Math.pow(2, (tr.pitch - z.root) / 12) * Number(pr.speed ?? 1);
     const g = ctx.createGain();
@@ -374,17 +473,30 @@ export class Sampler implements Instrument {
       f.Q.value = Number(pr.resonance ?? 0.7);
       last = last.connect(f);
     }
-    last.connect(g).connect(this.out);
-    const begin = Number(pr.begin ?? 0) * z.buf.duration;
+    const begin = Math.min(0.99, Math.max(0, Number(pr.begin ?? p.start ?? 0))) * z.buf.duration;
+    const end = Math.min(z.buf.duration, Math.max(begin + 0.001, (p.end ?? 1) * z.buf.duration));
+    let stopAt = tr.time + tr.dur + p.r * 2 + 0.05;
+    if (p.loop) {
+      s.loopStart = (p.start ?? 0) * z.buf.duration;
+      s.loopEnd = end;
+    } else if (p.end !== undefined || p.start !== undefined) {
+      const edge = ctx.createGain();
+      const finish = tr.time + (end - begin) / Math.max(0.001, s.playbackRate.value);
+      edge.gain.setValueAtTime(1, Math.max(tr.time, finish - 0.006));
+      edge.gain.linearRampToValueAtTime(0, finish);
+      last = last.connect(edge);
+      stopAt = Math.min(stopAt, finish);
+    }
+    last.connect(g).connect(this.bus.input(this.out));
+    s.buffer = p.loop && p.seamMs ? loopCopy(ctx, z.buf, s.loopStart, end, p.seamMs) : z.buf;
     s.start(tr.time, begin);
-    s.stop(tr.time + tr.dur + p.r * 2 + 0.05);
-    this.live.add(s);
+    s.stop(stopAt);
+    this.bus.track(s, tr.time);
     if (tr.dur >= HELD) { const l = this.held.get(tr.pitch) ?? []; l.push({ s, g }); this.held.set(tr.pitch, l); }
-    s.addEventListener("ended", () => this.live.delete(s));
   }
 
   stopAll(time: number) {
-    for (const s of this.live) try { s.stop(time); } catch { /* not started */ }
-    this.live.clear();
+    this.held.clear();
+    this.bus.stopAll(time);
   }
 }

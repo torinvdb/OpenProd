@@ -225,7 +225,77 @@ function stereoize(x: Float32Array, sr: number, ms = 11): Rendered {
   return { ch: [x, r], sr };
 }
 
+// Two short club kicks. The pitched knock fades before the body settles.
+// Leave the second eighth of the beat free for the bass.
+function clubKick(sr: number, soft: boolean) {
+  const x = sweep(sr, 0.226, soft ? 158 : 204, soft ? 61.74 : 49, soft ? 0.022 : 0.014, 0.102, soft ? 1.32 : 1.8);
+  const knock = sweep(sr, 0.035, soft ? 750 : 1320, 142, 0.003, 0.006, 1.1);
+  addInto(x, knock, soft ? 0.17 : 0.26);
+  for (let i = 0; i < x.length; i++) {
+    const t = i / sr;
+    x[i] *= Math.min(1, t / 0.0008) * Math.min(1, (0.226 - t) / 0.055);
+  }
+  return mono(x, sr);
+}
+
+// Settle quickly on a pitched body, then clear the first swung sixteenth.
+// Separate IDs keep existing projects using the longer club kicks unchanged.
+function shortKick(sr: number, root: number) {
+  const x = sweep(sr, 0.122, 176, root, 0.009, 0.075, 1.35);
+  addInto(x, sweep(sr, 0.03, 810, 190, 0.003, 0.007, 1), 0.31);
+  for (let i = 0; i < x.length; i++) {
+    x[i] *= Math.min(1, i / (sr * 0.001), (x.length - 1 - i) / (sr * 0.036));
+  }
+  return mono(x, sr);
+}
+
+// One phase trajectory for the strike and the body. A little even harmonic
+// gives the pitch definition on smaller speakers without a second pitched hit.
+function floorKick(sr: number, root: number) {
+  const x = buf(sr, 0.122);
+  let phase = 0;
+  for (let i = 0; i < x.length; i++) {
+    const t = i / sr;
+    phase += TAU * (root + 105 * expEnv(t, 0.012) + 100 * expEnv(t, 0.002)) / sr;
+    const body = Math.sin(phase) + 0.21 * Math.sin(2 * phase);
+    const edge = Math.min(1, t / 0.0016, (x.length - 1 - i) / (0.042 * sr));
+    x[i] = Math.tanh(1.62 * body) * expEnv(t, 0.179) * (0.5 - 0.5 * Math.cos(Math.PI * edge));
+  }
+  return mono(x, sr);
+}
+
+// A muted hand slap with no tuned resonator.
+function palm(sr: number) {
+  const x = noise(Math.ceil(0.072 * sr), 77);
+  biquad(x, sr, "bp", 830, 0.75);
+  biquad(x, sr, "lp", 2900);
+  for (let i = 0; i < x.length; i++) {
+    x[i] *= expEnv(i / sr, 0.012) * Math.min(1, i / (0.002 * sr), (x.length - 1 - i) / (0.01 * sr));
+  }
+  return mono(x, sr);
+}
+
+// Short brushed noise without the metallic oscillator bank.
+function brush(sr: number) {
+  const x = noise(Math.ceil(sr * 0.096), 194);
+  biquad(x, sr, "bp", 5800, 1.1);
+  biquad(x, sr, "lp", 7900);
+  for (let i = 0; i < x.length; i++) {
+    x[i] *= Math.min(1, i / (sr * 0.006), (x.length - 1 - i) / (sr * 0.013)) * expEnv(i / sr, 0.022);
+  }
+  return mono(x, sr);
+}
+
 export const HITS: FactoryHit[] = [
+  { id: "kick-floor-f", name: "Floor F", cat: "Kicks", make: sr => floorKick(sr, 43.65) },
+  { id: "kick-floor-g", name: "Floor G", cat: "Kicks", make: sr => floorKick(sr, 49) },
+  { id: "palm", name: "Muted Palm", cat: "Percussion", make: palm },
+  { id: "kick-short-f", name: "Short F", cat: "Kicks", make: sr => shortKick(sr, 43.65) },
+  { id: "kick-short-g", name: "Short G", cat: "Kicks", make: sr => shortKick(sr, 49) },
+  { id: "brush", name: "Soft Brush", cat: "Percussion", make: brush },
+  { id: "clap-dry", name: "Dry Clap", cat: "Claps", make: sr => mono(clap(sr, 0.64, 0.048, 87), sr) },
+  { id: "kick-pocket", name: "Pocket Kick", cat: "Kicks", make: sr => clubKick(sr, false) },
+  { id: "kick-spring", name: "Spring Kick", cat: "Kicks", make: sr => clubKick(sr, true) },
   { id: "kick-808", name: "Kick 808", cat: "Kicks", make: (sr) => mono(kick(sr, { f0: 160, f1: 48, pTau: 0.04, aTau: 0.55, sec: 1.6, drive: 1.2 }), sr) },
   { id: "kick-punch", name: "Kick Punch", cat: "Kicks", make: (sr) => mono(kick(sr, { f0: 260, f1: 55, pTau: 0.025, aTau: 0.16, sec: 0.6, drive: 2, click: 0.5 }), sr) },
   { id: "kick-909", name: "Kick 909 style", cat: "Kicks", make: (sr) => mono(kick(sr, { f0: 300, f1: 52, pTau: 0.018, aTau: 0.22, sec: 0.7, drive: 1.6, click: 0.8 }), sr) },

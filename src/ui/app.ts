@@ -1,14 +1,18 @@
+import { lastSong, saveError, writeSong } from "../io/songs.ts";
+import { renders, scoreInfo } from "../io/render-info.ts";
 import { Engine } from "../core/engine.ts";
 import { Drums, Sampler } from "../core/instruments.ts";
-import { demoProject, type Project, type Track } from "../core/project.ts";
+import { demoProject, findClip, type Clip, type Project, type Track } from "../core/project.ts";
 import { compile } from "../pattern/live.ts";
 import { Midi } from "../io/midi.ts";
 import { library } from "../dj/library.ts";
 import { loadSample } from "../sounds/library.ts";
 
-export type View = "session" | "arrange" | "code" | "dj" | "master" | "mix";
+export type View = "session" | "arrange" | "code" | "dj" | "master" | "mix" | "sound";
 
-const SAVE_KEY = "openprod-project";
+
+// Note edits can be undone in place without stopping a running loop.
+type Change = string | { id: string; notes: Clip["notes"] };
 
 class App {
   ctx!: AudioContext;
@@ -25,17 +29,46 @@ class App {
   onMidiNote: ((pitch: number, vel: number, on: boolean) => void) | null = null;
   onMidiCC: ((cc: number, v: number) => void) | null = null;
   codeErrors = new Map<string, string>();
-  private undoStack: string[] = [];
-  private redoStack: string[] = [];
+  private undoStack: Change[] = [];
+  private redoStack: Change[] = [];
   private renderers = new Set<() => void>();
   private saveTimer = 0;
+
+  songId?: string;
+  status = "Unsaved";
+  private mark(status: string) {
+    this.status = status;
+    document.querySelectorAll<HTMLElement>(".save-state").forEach(el => {
+      el.textContent = status;
+      el.title = status === "Save failed" ? saveError : status;
+    });
+  }
+
+  rememberView() {
+    if (this.songId) try { localStorage.setItem("openprod-view-" + this.songId, this.view); } catch { /* optional preference */ }
+  }
+  recallView() {
+    if (this.project.generator) {
+      this.engine.mode = this.project.generator.form === "Song" ? "arrange" : "session";
+      if (this.engine.mode === "session") this.engine.launchScene(0);
+    }
+    const view = localStorage.getItem("openprod-view-" + this.songId) as View;
+    if (["session", "arrange", "code", "mix", "dj", "master", "sound"].includes(view)) this.view = view;
+  }
 
   async boot() {
     this.ctx = new AudioContext({ latencyHint: "interactive" });
     await this.ctx.audioWorklet.addModule("./deck-processor.js");
     this.engine = new Engine(this.ctx);
-    const saved = localStorage.getItem(SAVE_KEY);
-    if (saved) try { this.project = JSON.parse(saved); } catch { /* fall back to the demo */ }
+    try {
+      const saved = lastSong();
+      if (saved) {
+        this.project = saved.project;
+        this.songId = saved.id;
+        this.mark(saved.manual ? "Saved" : "Autosaved");
+      }
+    } catch { this.mark("Save failed"); }
+    window.addEventListener("pagehide", () => { if (this.status === "Edited") this.save(); });
     this.engine.load(this.project);
     this.selTrack = this.project.tracks[0]?.id ?? "";
     this.compileAll();
@@ -54,8 +87,10 @@ class App {
   get track(): Track | undefined { return this.project.tracks.find((t) => t.id === this.selTrack); }
 
   // Call before a change that should be undoable.
-  checkpoint() {
-    this.undoStack.push(JSON.stringify(this.project));
+  get canUndo() { return this.undoStack.length > 0; }
+
+  checkpoint(clip?: Clip) {
+    this.undoStack.push(clip ? { id: clip.id, notes: structuredClone(clip.notes) } : JSON.stringify(this.project));
     if (this.undoStack.length > 100) this.undoStack.shift();
     this.redoStack = [];
   }
@@ -65,6 +100,7 @@ class App {
     if (opts.rebuild === true) { this.engine.load(this.project); this.attachSamples(); }
     else if (opts.rebuild) { this.engine.rebuildTrack(opts.rebuild); this.attachSamples(); }
     if (opts.mix) this.engine.applyMix();
+    this.mark("Edited");
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => this.save(), 400);
     if (opts.render !== false) this.render();
@@ -72,14 +108,29 @@ class App {
 
   undo() { this.swap(this.undoStack, this.redoStack); }
   redo() { this.swap(this.redoStack, this.undoStack); }
-  private swap(from: string[], to: string[]) {
+  private swap(from: Change[], to: Change[]) {
     const s = from.pop();
     if (!s) return;
+    if (typeof s !== "string") {
+      const clip = findClip(this.project, s.id)?.clip;
+      if (!clip) return;
+      to.push({ id: s.id, notes: structuredClone(clip.notes) });
+      clip.notes = s.notes;
+      this.changed();
+      this.save();
+      return;
+    }
     to.push(JSON.stringify(this.project));
     this.setProject(JSON.parse(s), false);
   }
 
-  setProject(p: Project, resetUndo = true) {
+  setProject(p: Project, resetUndo = true, id?: string) {
+    if (resetUndo) {
+      if ((this.status === "Edited" || this.status === "Save failed") && !this.save()) throw new Error(saveError);
+      this.songId = id;
+      this.selClip = null;
+      this.engine.loop = null;
+    }
     if (resetUndo) { this.undoStack = []; this.redoStack = []; }
     this.stop();
     this.project = p;
@@ -91,7 +142,20 @@ class App {
     this.changed();
   }
 
-  save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.project)); } catch { /* storage full */ } }
+  save(manual = false, copyName?: string) {
+    clearTimeout(this.saveTimer);
+    try {
+      const project = copyName ? { ...this.project, name: copyName } : this.project;
+      this.songId = writeSong(project, copyName ? undefined : this.songId, manual);
+      if (copyName) this.project.name = copyName;
+      this.rememberView();
+      this.mark(manual ? "Saved" : "Autosaved");
+      return true;
+    } catch {
+      this.mark("Save failed");
+      return false;
+    }
+  }
 
   // ---------- transport ----------
   play(from?: number) {
@@ -122,8 +186,8 @@ class App {
   // ---------- samples ----------
   async addSample(file: Blob, id: string) {
     const buf = await this.ctx.decodeAudioData(await file.arrayBuffer());
+    await library.putSamples(new Map([[id, file]]));
     this.samples.set(id, buf);
-    await library.putAudio(`sample:${id}`, file);
     this.attachSamples();
     return buf;
   }
@@ -188,7 +252,8 @@ class App {
     const sr = this.ctx.sampleRate;
     const off = new OfflineAudioContext(2, Math.ceil(sec * sr), sr);
     const eng = new Engine(off);
-    eng.load(JSON.parse(JSON.stringify(this.project)));
+    const snapshot = JSON.parse(JSON.stringify(this.project));
+    eng.load(snapshot);
     this.attachSamples(eng);
     eng.mode = "arrange";
     for (const [id, p] of this.engine.patterns) eng.patterns.set(id, p);
@@ -204,6 +269,8 @@ class App {
       off.suspend(at).then(() => { eng.scheduleSpan(b, Math.min(b + CHUNK, beats), opts.only); off.resume(); });
     }
     const out = await off.startRendering();
+    // The glue compressor and limiter each add 6 ms of Web Audio lookahead.
+    if (!opts.only) renders.set(out, scoreInfo(snapshot, eng.startTime + 0.012));
     eng.playing = false;
     return out;
   }

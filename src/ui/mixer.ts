@@ -1,5 +1,6 @@
+import { groupIds, type GroupId } from "../core/project.ts";
 import { app } from "./app.ts";
-import { button, fader, h, knob, peakDb } from "./dom.ts";
+import { button, select, fader, h, knob, peakDb } from "./dom.ts";
 import { tc, safeHue } from "./theme.ts";
 
 const dbFmt = (v: number) => (v <= -59.5 ? "-inf" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`);
@@ -45,12 +46,52 @@ export function meter(get: () => number[], cls = ""): HTMLCanvasElement {
 
 export function mixerView(): HTMLElement {
   const p = app.project, eng = app.engine;
+  const lock = (el: HTMLSelectElement, label: string) => {
+    el.setAttribute("aria-label", label);
+    el.title = eng.playing ? "Stop playback to change routing or inserts" : label;
+    el.disabled = eng.playing;
+    return el;
+  };
+  const buses = groupIds.flatMap(id => {
+    const bus = p.groups?.[id], node = eng.groups.get(id);
+    if (!bus || !node) return [];
+    const db = h("div", { class: "db" }, dbFmt(bus.vol));
+    const insert = select(bus.insert, [["Off","Off"],["Warm","Warm drive"],["Bright","Bright EQ"],["Dark","Dark EQ"]], v => {
+      if (eng.playing) return;
+      app.checkpoint();
+      bus.insert = v;
+      app.changed({ rebuild: true });
+    }, "bus-select");
+    const toggle = (k: "mute" | "solo") => {
+      const b = button(k === "mute" ? "M" : "S", () => {
+        app.checkpoint(); bus[k] = !bus[k]; app.changed({ mix: true });
+      }, { class: "xs" + (bus[k] ? " on" : ""), title: k + " " + id });
+      b.setAttribute("aria-label", k + " " + id + " group");
+      b.setAttribute("aria-pressed", String(bus[k]));
+      return b;
+    };
+    return [h("div", { class: "strip subgroup" },
+      h("div", { class: "sname" }, id), h("small", null, "Group insert"), lock(insert, id + " insert"),
+      h("small", null, eng.playing ? "Stop to edit routing" : "Level includes sends"),
+      h("div", { class: "fader-row" }, fader({ value: bus.vol, min: -60, max: 6, def: 0, label: id + " group level",
+        onInput: v => { bus.vol = v; db.textContent = dbFmt(v); app.changed({ mix: true, render: false }); } }),
+        meter(() => [peakDb(node.meter)])), db, h("div", { class: "row" }, toggle("mute"), toggle("solo")))];
+  });
   const strips = p.tracks.map((t) => {
     const ch = eng.channels.get(t.id)!;
     const id = (k: string) => `[${t.name}].${k}`;
     const dbEl = h("div", { class: "db" }, dbFmt(t.vol));
     return h("div", { class: `strip ${t.id === app.selTrack ? "sel" : ""}`, style: `--hue:${safeHue(t.hue)}` },
       h("div", { class: "sname", onclick: () => { app.selTrack = t.id; app.render(); } }, t.name),
+      lock(select<GroupId | "">(t.group ?? "", [["", "Master"], ...groupIds.map(id => [id, id] as [GroupId, string])], id => {
+        if (eng.playing) return;
+        app.checkpoint();
+        if (id) {
+          t.group = id;
+          (p.groups ??= {})[id] ??= { vol: 0, mute: false, solo: false, insert: "Off" };
+        } else delete t.group;
+        app.changed({ rebuild: true });
+      }, "bus-select"), t.name + " output"),
       knob({ label: "Send A", size: "s", value: t.sendA, min: 0, max: 1, id: id("send_a"), fmt: (v) => `${Math.round(v * 100)}`, onInput: (v) => { t.sendA = v; app.changed({ mix: true, render: false }); } }),
       knob({ label: "Send B", size: "s", value: t.sendB, min: 0, max: 1, id: id("send_b"), fmt: (v) => `${Math.round(v * 100)}`, onInput: (v) => { t.sendB = v; app.changed({ mix: true, render: false }); } }),
       knob({ label: "Pan", size: "s", value: t.pan, min: -1, max: 1, bipolar: true, def: 0, id: id("pan"), fmt: (v) => (Math.abs(v) < 0.02 ? "C" : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`), onInput: (v) => { t.pan = v; app.changed({ mix: true, render: false }); } }),
@@ -84,5 +125,5 @@ export function mixerView(): HTMLElement {
   };
   requestAnimationFrame(tick);
   const returns = h("div", { class: "strip ret" }, h("div", { class: "sname" }, "A Reverb"), h("p", { class: "muted xs" }, "Send A"), h("div", { class: "sname" }, "B Delay"), h("p", { class: "muted xs" }, "Send B, tempo synced"));
-  return h("div", { class: "mixer" }, h("div", { class: "strips" }, ...strips, returns, master));
+  return h("div", { class: "mixer" }, h("div", { class: "strips" }, ...strips, ...buses, returns, master));
 }

@@ -1,8 +1,10 @@
+import { portable, unpack } from "../io/portable.ts";
+import { inheritRender } from "../io/render-info.ts";
 import { SONGS } from "../songs/index.ts";
 import { finishSong, startGuide } from "./guide.ts";
 import { app } from "./app.ts";
 import { button, download, h, icon, pickFile, select, setLearnHook, toast } from "./dom.ts";
-import { demoProject, defaultSynth, newClip, newTrack, type Project } from "../core/project.ts";
+import { demoProject, defaultSynth, newClip, newTrack } from "../core/project.ts";
 import { encodeWav } from "../io/wav.ts";
 import { EXPORT_FORMATS, MIME, encodeAudio, extOf } from "../io/audio.ts";
 import { exportPref, setExportFormat } from "./master.ts";
@@ -54,8 +56,7 @@ export async function openFile() {
       app.changed({ rebuild: true });
       toast(`Added ${smf.tracks.length} track${smf.tracks.length === 1 ? "" : "s"} from ${f.name}`);
     } else {
-      const p = JSON.parse(new TextDecoder().decode(buf)) as Project;
-      if (p.version !== 1 || !Array.isArray(p.tracks)) throw new Error("This is not an OpenProd project");
+      const p = await unpack(new TextDecoder().decode(buf), app.ctx);
       app.setProject(p);
     }
   } catch (e) {
@@ -64,8 +65,12 @@ export async function openFile() {
 }
 
 export function saveFile() {
-  app.save();
-  download(`${safe(app.project.name)}.openprod`, JSON.stringify(app.project, null, 1), "application/json");
+  app.save(true);
+}
+
+export async function exportProject() {
+  const name = safe(app.project.name);
+  download(`${name}.openprod`, await portable(app.project), "application/json");
 }
 
 export function fileMenu(): HTMLElement {
@@ -82,6 +87,7 @@ export function fileMenu(): HTMLElement {
       item(`Open "${song.name}"`, () => finishSong(song), "finished"),
     ]),
     item("Save", saveFile, "Ctrl+S"),
+    item("Export project", exportProject, ".openprod with samples"),
     h("div", { class: "glabel" }, "Export"),
     h("label", { class: "mi fmt" }, h("span", null, "Audio format"), select(exportPref.format, EXPORT_FORMATS, (v) => setExportFormat(v), "xs")),
     item("Mixdown", async () => {
@@ -89,7 +95,7 @@ export function fileMenu(): HTMLElement {
       const b = await app.render_offline();
       // The live limiter is a fast compressor; the export gets a true brickwall at the master ceiling.
       const e = extOf(exportPref.format);
-      download(`${safe(p.name)}.${e}`, encodeAudio(limit(chans(b), b.sampleRate, p.master.ceiling), b.sampleRate, exportPref.format), MIME[e]);
+      download(`${safe(p.name)}.${e}`, encodeAudio(limit(chans(b), b.sampleRate, p.master.ceiling), b.sampleRate, exportPref.format, b), MIME[e]);
     }, "the arrangement, in the format above"),
     item("Mixdown to DJ library", async () => {
       toast("Rendering...");
@@ -97,7 +103,7 @@ export function fileMenu(): HTMLElement {
       const out = limit(chans(b), b.sampleRate, p.master.ceiling);
       const buf = app.ctx.createBuffer(2, out[0].length, b.sampleRate);
       out.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
-      const t = await addBufferToLibrary(buf, p.name);
+      const t = await addBufferToLibrary(inheritRender(buf, b), p.name);
       if (t) toast(`In the DJ library: ${t.bpm.toFixed(1)} BPM, ${t.key} ${t.keyName}`);
     }, "render, analyse, ready to mix"),
     item("Stems (zip of WAVs)", async () => {

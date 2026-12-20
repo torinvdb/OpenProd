@@ -9,6 +9,8 @@ export type RecordOpts = {
   grooves?: number;
 };
 
+export const ringText = "Make it. Play it. Mix it. Master it.";
+
 const f = (n: number) => Math.round(n * 100) / 100;
 
 export function recordSvg(o: RecordOpts = {}): string {
@@ -28,7 +30,6 @@ export function recordSvg(o: RecordOpts = {}): string {
     const p = (ang: number, r: number) => `${f(50 + Math.cos(ang) * r)} ${f(50 + Math.sin(ang) * r)}`;
     return `M50 50 L${p(start, 47.6)} A47.6 47.6 0 0 1 ${p(start + span, 47.6)} Z`;
   };
-  const text = "OPENPROD \u00b7 FREE MUSIC STUDIO \u00b7 ";
   return `<svg class="record" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OpenProd">
 <defs>
 <radialGradient id="${id}-disc" cx="50%" cy="50%" r="50%"><stop offset="0.3" stop-color="#16171b"/><stop offset="0.92" stop-color="#0b0b0d"/><stop offset="1" stop-color="#1d1e22"/></radialGradient>
@@ -41,7 +42,7 @@ export function recordSvg(o: RecordOpts = {}): string {
 ${rings.join("\n")}
 <circle cx="50" cy="50" r="16" fill="url(#${id}-label)"/>
 <path d="M50 34 A16 16 0 0 1 66 50 L58 50 A8 8 0 0 0 50 42 Z" fill="#fff" fill-opacity="0.16"/>
-${o.ring === false ? "" : `<text font-family="ui-sans-serif, system-ui, sans-serif" font-size="2.6" font-weight="700" letter-spacing="0.42" textLength="70" fill="#000" fill-opacity="0.55"><textPath href="#${id}-arc">${text}</textPath></text>`}
+${o.ring === false ? "" : `<text font-family="ui-sans-serif, system-ui, sans-serif" font-size="2.6" font-weight="700" letter-spacing="0.42" textLength="70" fill="#000" fill-opacity="0.9"><textPath href="#${id}-arc">${ringText}</textPath></text>`}
 <circle cx="50" cy="50" r="5.2" fill="#000" fill-opacity="0.22"/>
 </g>
 <path d="${wedge(-2.45, 0.75)}" fill="url(#${id}-sheen)"/>
@@ -56,19 +57,17 @@ export function recordEl(o: RecordOpts = {}, cls = ""): HTMLElement {
   const wrap = document.createElement("span");
   wrap.className = `record-wrap ${cls}`;
   wrap.innerHTML = recordSvg(o);
-  // Keep the angle continuous across re-renders: every record runs on the same clock.
-  const spin = wrap.querySelector<SVGGElement>(".record-spin");
-  if (spin) spin.style.animationDelay = `-${((performance.now() / 1000) % 1.8).toFixed(3)}s`;
   return wrap;
 }
 
 // Play control drawn as a small turntable: the tonearm swings onto the record and the record turns while playing.
-export function needle(playing: boolean, cls = ""): HTMLElement {
+export function needle(playing: boolean, cls = "", key = ""): HTMLElement {
   const wrap = document.createElement("span");
+  if (key) wrap.dataset.turn = key;
   wrap.className = `needle ${playing ? "is-playing" : ""} ${cls}`;
   wrap.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">
 <g class="needle-disc"><circle cx="10" cy="13" r="8.4" class="nd-disc"/><circle cx="10" cy="13" r="5.6" class="nd-groove"/><circle cx="10" cy="13" r="2.6" class="nd-label"/><path d="M10 10.4a2.6 2.6 0 0 1 2.6 2.6" class="nd-mark"/><circle cx="10" cy="13" r="0.7" class="nd-hole"/></g>
-<g class="needle-arm"><circle cx="20.2" cy="3.6" r="1.9" class="na-pivot"/><path d="M20.2 3.6 L19.4 12.6 L15.6 16.4" class="na-arm"/><rect x="13.6" y="15.4" width="3.4" height="2.2" rx="0.6" transform="rotate(-45 15.3 16.5)" class="na-head"/></g>
+<g class="needle-arm"><circle cx="20.2" cy="3.6" r="1.9" class="na-pivot"/><path d="M20.2 3.6 L20 12.6 L16.2 17.3" class="na-arm"/><rect x="15.25" y="15.3" width="3.4" height="2.2" rx="0.6" transform="rotate(-51 16.95 16.4)" class="na-head"/></g>
 </svg>`;
   return wrap;
 }
@@ -79,10 +78,26 @@ export function introArm(): SVGElement {
   const g = document.createElementNS(ns, "svg");
   g.setAttribute("viewBox", "0 0 100 100");
   g.setAttribute("class", "intro-arm");
-  g.innerHTML = `<defs><linearGradient id="arm-metal" x1="0" x2="1"><stop offset="0" stop-color="#e9eef2"/><stop offset="0.5" stop-color="#9aa6ae"/><stop offset="1" stop-color="#dfe6ea"/></linearGradient></defs>
-<g class="ia-arm"><circle cx="104" cy="2" r="7" fill="#2a2f35" stroke="#ffffff30" stroke-width="0.6"/><circle cx="104" cy="2" r="3" fill="url(#arm-metal)"/>
-<path d="M104 2 L101 46 Q100 56 90 64 L80 72" fill="none" stroke="url(#arm-metal)" stroke-width="2.2" stroke-linecap="round"/>
-<rect x="73" y="68.5" width="11" height="7" rx="1.4" fill="#1d2126" stroke="#ffffff40" stroke-width="0.5" transform="rotate(-40 78.5 72)"/>
-<circle cx="111" cy="-4" r="3.6" fill="#3a4047"/></g>`;
+  g.setAttribute("aria-hidden", "true");
+  g.innerHTML = `<defs>
+    <linearGradient id="arm-metal" x1="0" x2="1" y1="0" y2=".18">
+      <stop stop-color="#687682"/><stop offset=".4" stop-color="#f9fcff"/><stop offset=".65" stop-color="#b7c2ca"/><stop offset="1" stop-color="#73808d"/>
+    </linearGradient>
+  </defs>
+  <circle cx="105" cy="7" r="8" fill="#171c22" stroke="#ffffff42" stroke-width=".45"/>
+  <g class="ia-arm">
+    <path d="M105 -5V51 Q105 56 101 60L89 74" fill="none" stroke="#131a20" stroke-width="3.7"/>
+    <path d="M105 -5V51 Q105 56 101 60L89 74" fill="none" stroke="url(#arm-metal)" stroke-width="2.6"/>
+    <rect x="100" y="-7" width="10" height="8" rx="1.6" fill="url(#arm-metal)" stroke="#1118" stroke-width=".5"/>
+    <g transform="translate(87 76) rotate(41)">
+      <rect x="-3.6" y="-12" width="7.2" height="11" rx="1.3" fill="#222a30" stroke="#9aa6ae" stroke-width=".5"/>
+      <path d="M-2 -4H2" stroke="var(--accent)" stroke-width=".9"/>
+      <circle r="1.05" fill="var(--accent)"/>
+      <path d="M3 -10H9" stroke="#ccd7df" stroke-width="1" stroke-linecap="round"/>
+    </g>
+  </g>
+  <circle cx="105" cy="7" r="5" fill="url(#arm-metal)"/>
+  <circle cx="105" cy="7" r="3.6" fill="#232932"/>
+  <circle cx="105" cy="7" r="1.1" fill="#d8dfe6"/>`;
   return g;
 }

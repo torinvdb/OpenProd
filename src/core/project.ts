@@ -10,7 +10,16 @@ export type Clip = {
   color: number; // hue
 };
 
+export type Route = {
+  source: "sine" | "triangle" | "velocity" | "key";
+  target: "cutoff" | "pitch" | "pan";
+  amount: number;
+};
 export type SynthParams = {
+  routes?: Route[];
+  frameB?: number[];
+  morph?: number;
+  harmonics?: number[]; // Optional sine partials for oscillator one
   wave1: Wave; wave2: Wave; mix: number; detune: number; octave2: number;
   unison: number; spread: number; sub: number; noise: number; fm: number;
   filter: "lowpass" | "highpass" | "bandpass"; cutoff: number; res: number;
@@ -25,8 +34,8 @@ export type Wave = "sine" | "triangle" | "sawtooth" | "square" | "pulse" | "orga
 export type DrumPad = { name: string; tune: number; decay: number; level: number; sample?: string };
 export type DrumParams = { pads: DrumPad[]; kit?: string };
 // A multisample zone: plays sample `s` for keys lo..hi and velocities vlo..vhi (0..1), tuned from `root`.
-export type Zone = { s: string; root: number; lo: number; hi: number; vlo: number; vhi: number };
-export type SamplerParams = { sample?: string; root: number; a: number; r: number; gain: number; loop: boolean; zones?: Zone[]; name?: string; cutoff?: number };
+export type Zone = { name?: string; gain?: number; start?: number; end?: number; loop?: boolean; seamMs?: number; s: string; root: number; lo: number; hi: number; vlo: number; vhi: number };
+export type SamplerParams = { layered?: boolean; seamMs?: number; start?: number; end?: number; sample?: string; root: number; a: number; r: number; gain: number; loop: boolean; zones?: Zone[]; name?: string; cutoff?: number };
 export type MidiOutParams = { port: string; channel: number };
 
 export type Instrument =
@@ -49,6 +58,7 @@ export type Track = {
   name: string;
   hue: number;
   instrument: Instrument;
+  group?: GroupId;
   fx: Fx[];
   vol: number; // dB
   pan: number;
@@ -62,7 +72,12 @@ export type Track = {
   auto?: AutoLane[];
 };
 
+export const groupIds = ["Drums", "Bass", "Music"] as const;
+export type GroupId = typeof groupIds[number];
+export type Subgroup = { vol: number; mute: boolean; solo: boolean; insert: "Off" | "Warm" | "Bright" | "Dark" };
 export type Project = {
+  generator?: { recipe: import("../songs/generate.ts").Recipe; form: import("../songs/generate.ts").Form; seed:number; name:string };
+  groups?: Partial<Record<GroupId, Subgroup>>;
   version: 1;
   name: string;
   bpm: number;

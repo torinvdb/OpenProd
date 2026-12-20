@@ -23,7 +23,9 @@ class DeckProcessor extends AudioWorkletProcessor {
   }
 
   message(m) {
+    if (["load", "seek", "play", "pause"].includes(m.type)) this.launch = null;
     switch (m.type) {
+      case "launch": this.launch = m; break;
       case "load": this.ch = m.ch; this.srRatio = m.sampleRate / sampleRate; this.pos = 0; this.playing = false; this.loop = null; break;
       case "play": this.playing = true; this.ended = false; break;
       case "pause": this.playing = false; break;
@@ -48,10 +50,21 @@ class DeckProcessor extends AudioWorkletProcessor {
     const L = out[0], R = out[1] || out[0];
     if (!this.ch) return true;
     const len = this.ch[0].length;
-    const target = this.scratch !== null ? this.scratch : this.playing ? this.rate : 0;
+    let target = this.scratch !== null ? this.scratch : this.playing ? this.rate : 0;
     const shift = this.keylock && this.scratch === null && Math.abs(this.rate - 1) > 0.002 ? 1 / this.rate : 1;
     const ring = this.ring, rlen = ring[0].length;
+    let launchReport;
     for (let n = 0; n < L.length; n++) {
+      // Auto mix cues are armed while the incoming fader is closed.
+      if (this.launch && currentFrame + n >= this.launch.frame) {
+        const { sec, frame, token } = this.launch;
+        launchReport = { token, scheduled: frame, actual: currentFrame + n };
+        this.pos = (sec * sampleRate + (currentFrame + n - frame) * this.rate) * this.srRatio;
+        this.playing = true;
+        this.ended = false;
+        target = this.smoothRate = this.rate;
+        this.launch = null;
+      }
       // Smooth rate changes so starts, stops and scratches do not click.
       this.smoothRate += (target - this.smoothRate) * (this.scratch !== null ? 0.02 : 0.005);
       const r = this.smoothRate;
@@ -83,9 +96,9 @@ class DeckProcessor extends AudioWorkletProcessor {
       }
       L[n] = l; R[n] = rr;
     }
-    if (++this.report >= 8) {
+    if (launchReport || ++this.report >= 8) {
       this.report = 0;
-      this.port.postMessage({ pos: this.pos / this.srRatio / sampleRate, playing: this.playing, ended: !!this.ended, t: currentTime, r: this.smoothRate });
+      this.port.postMessage({ launchReport, pos: this.pos / this.srRatio / sampleRate, playing: this.playing, ended: !!this.ended, t: currentTime + L.length / sampleRate, r: this.smoothRate });
     }
     return true;
   }
