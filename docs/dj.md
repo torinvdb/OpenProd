@@ -11,6 +11,8 @@ The DJ view (key 5) has two decks, a mixer, a sampler and the library. Decks pla
 - The waveforms show lows, mids and highs in different colors. The overview shows the whole track.
 - Drag the jog wheel to scratch or nudge. Scroll over it to bend the tempo. **-** and **+** nudge too.
 
+OpenProd mixdowns and masters carry a private tag in WAV, AIFF and FLAC. It stores the project tempo, the grid origin and a key estimate from arranged synth notes when enough pitches are present. The DJ API reports `keySource` as `score-tag` for that estimate or `audio` for a new audio analysis. A tag records the estimate, not a guarantee of the musical key. Older exports and files with missing or invalid tags still use audio analysis. A loud tuned kick can mislead it.
+
 ## Tempo and sync
 
 | Control | What it does |
@@ -47,9 +49,9 @@ The crossfader has a smooth curve for blends and a sharp curve for cuts. The hea
 
 **Auto mix** blends from the playing deck into the other one like a DJ would:
 
-1. The other deck locks to the playing one and starts on the next 16-beat phrase.
+1. The other deck locks to the playing one. A 32-bar blend starts at the next eight-bar boundary. Shorter blends use four-bar boundaries.
 2. Over the first quarter, the crossfader moves to the middle and the new track comes in without bass and with soft highs.
-3. Halfway, the bass swaps: the old track loses its low end and the new one gets it.
+3. The low end trades places over four beats centred on the halfway point.
 4. Over the last part, the old track is filtered out with a rising high-pass and the crossfader finishes the move.
 
 Choose 8, 16 or 32 bars next to the button. **Cancel** stops the transition where it is.
@@ -65,3 +67,13 @@ Press **Record mix**. Everything you hear is recorded, including the studio and 
 ## Controllers
 
 Every deck function has a Mixxx-style control name, so MIDI controllers work through MIDI learn or an imported Mixxx mapping. See [Integrations](integrations.md#dj-controllers-and-midi-hardware).
+
+### Import during playback
+
+Bulk audio imports wait for the decks, Studio transport and DJ recording to stop. The current file operation can finish. Queued batches then run one at a time. Loading a prepared deck still decodes the local file. The library uses cached waveforms without requiring analysis on load.
+
+### Desktop rekordbox XML
+
+Use **Import USB or folder** with local audio and a desktop collection XML, or select the folder first and then **Import Rekordbox XML**. OpenProd compares the final folder and filename components, preferring the longest unique match. A loose file can match by name only when both sides are unique. Ties and conflicting rows are skipped. Paths never open a file. Reimport older duplicate names as a folder to provide their relative paths.
+
+An imported key controls the displayed key and compatible tracks. The audio estimate stays visible in details. Manual corrections take precedence. OpenProd keeps up to 4,096 ordered tempo anchors per track for XML exchange, including their times, BPM, meter and beat numbers. Deck playback, sync and snapping use the first tempo and a fixed grid. Manual grid changes replace the exported anchors with one grid. The collection exchange uses desktop XML. It does not implement OneLibrary or write a proprietary player database.

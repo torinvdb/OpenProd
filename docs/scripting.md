@@ -73,8 +73,8 @@ const bytes = A.encode(b, "flac24");
 
 | Call | What it does |
 | --- | --- |
-| `tracks()`, `playlists()` | The library |
-| `importFiles(files)` | Import `File` objects, returns track ids |
+| `tracks()`, `playlists()` | Library rows. New track imports include `firstBeat` in seconds and `keySource` (`score-tag`, `embedded`, `audio`, `imported` or `manual`). Older rows may lack a source. |
+| `importFiles(files)` | Import local files serially. The promise waits for playback to stop before processing queued files. |
 | `addBuffer(buffer, title, artist?)` | Add rendered audio to the library |
 | `newPlaylist(name, ids?)` | Create a playlist |
 | `load(deck, titleOrId)` | Load a track |
@@ -85,9 +85,9 @@ const bytes = A.encode(b, "flac24");
 | `eq(deck, "low" \| "mid" \| "high", dB)` | EQ, -26 dB is a kill |
 | `filter(deck, -1..1)` | One-knob filter |
 | `hotcue(deck, n)` | Set or jump to hot cue n (from 0) |
-| `automix(bars)` | Blend into the other deck from the next phrase |
+| `automix(bars, targetBeat?)` | Blend into the other deck from the next phrase. The CLI supplies an absolute outgoing beat for the outro. |
 | `mixing` | Current auto mix state, or `null` |
-| `state()` | Per deck: track, playing, BPM, sync, beat |
+| `state()` | Deck track, playing, BPM, sync, beat and `launch`. During auto mix, wait for the incoming worklet acknowledgment before comparing positions. Its `scheduled` and `actual` values are audio frames. |
 | `record(on)` | Start or stop the mix recorder. Returns the last recording |
 
 ### Example: a 16 bar mix, recorded

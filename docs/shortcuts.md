@@ -9,7 +9,7 @@
 | B | Show or hide the sound browser |
 | V | Visualizer. Esc closes it |
 | Ctrl+Z, Ctrl+Shift+Z (or Ctrl+Y) | Undo, redo |
-| Ctrl+S, Ctrl+O | Save, open |
+| Ctrl+S, Ctrl+O | Save on this device, import a file |
 
 On a Mac, use Cmd instead of Ctrl.
 

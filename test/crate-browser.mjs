@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+import { encodeWav } from "../src/io/wav.ts";
+import { writeFile } from "node:fs/promises";
+test("owned tagged WAV to corrected deck after restart, without fresh analysis", async t=>{
+  const server=await preview({preview:{host:"127.0.0.1",port:0}});
+  t.after(()=>server.close());
+  const browser=await chromium.launch(process.env.OPENPROD_CHROME?{executablePath:process.env.OPENPROD_CHROME}:{channel:"chrome"});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1280,height:844},reducedMotion:"reduce"});
+  const errors=[],dir=process.env.OPENPROD_PROOFS;
+  page.on("pageerror",e=>errors.push(e.message));
+  page.setDefaultTimeout(9000);
+  const boot=async()=>{
+    await page.locator(".studio-entry").click();
+    await page.waitForFunction(()=>window.openprodApi);
+    await page.evaluate(async()=>{await openprodApi.dj.ready();openprodApi.view("dj")});
+  };
+  await page.goto(server.resolvedUrls.local[0]);
+  await boot();
+  const pcm=Float32Array.from({length:48000*8},(_,i)=>{
+    const s=i/48000,u=s%.5;
+    return .54*Math.exp(-28*u)*Math.sin(2*Math.PI*65*u)+.13*Math.sin(2*Math.PI*220*s)+.08*Math.sin(2*Math.PI*330*s);
+  });
+  const wav=Buffer.from(encodeWav([pcm],48000));
+  const chunk=(k,data)=>{
+    const a=Buffer.from(data),n=Buffer.alloc(4);n.writeUInt32LE(a.length);
+    return Buffer.concat([Buffer.from(k),n,a,Buffer.alloc(a.length%2)]);
+  };
+  const info=chunk("LIST",Buffer.concat([Buffer.from("INFO"),chunk("INAM","Harbor pulse"),chunk("IART","OpenProd"),chunk("IPRD","Night water"),chunk("ICRD","2026"),chunk("IGNR","House")]));
+  const cover=Buffer.from(await page.evaluate(()=>{
+    const canvas=document.createElement("canvas");canvas.width=canvas.height=80;
+    const g=canvas.getContext("2d");
+    g.fillStyle="#122835";g.fillRect(0,0,80,80);
+    g.fillStyle="#fac188";g.beginPath();g.arc(40,34,18,0,7);g.fill();
+    g.strokeStyle="#54daca";
+    for(let i=0;i<6;i++){g.beginPath();g.moveTo(0,43+i*6);g.bezierCurveTo(24,28+i*6,56,58+i*6,80,43+i*6);g.stroke();}
+    return canvas.toDataURL().split(",")[1];
+  }),"base64");
+  const payload=Buffer.concat([Buffer.from("\0image/png\0\x03\0"),cover]);
+  const frame=Buffer.alloc(10);frame.write("APIC");frame.writeUInt32BE(payload.length,4);
+  const n=frame.length+payload.length;
+  const id3=chunk("id3 ",Buffer.concat([Buffer.from([73,68,51,3,0,0,0,0,n>>7,n&127]),frame,payload]));
+  const bytes=Buffer.concat([wav,info,id3]);bytes.writeUInt32LE(bytes.length-8,4);
+  if(dir)await writeFile(dir+"/Harbor-pulse.wav",bytes);
+  const upload=()=>page.evaluate(async str=>{
+    const f=new File([Uint8Array.from(atob(str),c=>c.charCodeAt(0))],"fixture.wav",{type:"audio/wav"});
+    return (await openprodApi.dj.importFiles([f]))[0];
+  },bytes.toString("base64"));
+  const id=await upload();
+  assert.ok(id);
+  await page.getByTitle("Track details").click();
+  const panel=page.locator(".track-info");
+  assert.match(await panel.innerText(),/48000 Hz · 1 ch/);
+  assert.ok(await panel.locator("img").evaluate(async el=>{await el.decode();return el.naturalWidth===80}));
+  const click=name=>page.getByRole("button",{name,exact:true}).click();
+  await page.getByLabel("Grid BPM").fill("124");
+  await page.getByLabel("First beat").fill("0.125");
+  await page.getByLabel("Camelot key").fill("6A");
+  await click("Save corrections");
+  await page.getByTitle("Track details").click();
+  await click("Reanalyze");
+  await page.waitForFunction(()=>document.querySelector(".track-info [role=status]")?.textContent==="");
+  if(dir)await page.screenshot({path:dir+"/Local-track.png"});
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  if(dir)await page.screenshot({path:dir+"/Local-track-mobile.png"});
+  await click("Close");
+  await page.evaluate(async id=>{const d=openprodApi.dj;await d.load(0,id);d.seekBeat(0,4);d.hotcue(0,2);},id);
+  await page.waitForTimeout(250);
+  await page.reload();await boot();
+  const result=await page.evaluate(async id=>{
+    const d=openprodApi.dj;
+    openprodDj.worker.terminate();
+    const start=performance.now();
+    await Promise.race([d.load(0,id),new Promise((_,reject)=>setTimeout(()=>reject(Error("load timeout")),3000))]);
+    const ms=performance.now()-start;
+    d.play(0);await new Promise(resolve=>setTimeout(resolve,250));
+    const state=d.state()[0];d.pause(0);
+    const t=d.find(id);
+    return {ms,state,key:t.key,source:t.keySource,bpm:t.bpm,start:t.firstBeat,cues:t.cues,wave:openprodDj.waves.get(id)?.low.length};
+  },id);
+  t.diagnostic(JSON.stringify(result));
+  assert.equal(result.bpm,124);assert.equal(result.start,.125);assert.equal(result.key,"6A");assert.equal(result.source,"manual");
+  assert.equal(result.cues[0].n,2);assert.ok(result.state.playing && result.wave===800);
+  assert.equal(await upload(),id);
+  assert.deepEqual(errors,[]);
+});

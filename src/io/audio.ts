@@ -1,3 +1,4 @@
+import { renders, tagRender } from "../io/render-info.ts";
 // Audio file formats the browser does not cover on its own: AIFF in and out, FLAC out.
 // Everything else (MP3, AAC/M4A, OGG, Opus, FLAC, WAV) is decoded by the browser.
 
@@ -10,7 +11,11 @@ export const EXPORT_FORMATS: [ExportFormat, string][] = [
 export const extOf = (f: ExportFormat) => (f.startsWith("wav") ? "wav" : f.startsWith("aiff") ? "aiff" : "flac");
 export const MIME: Record<string, string> = { wav: "audio/wav", aiff: "audio/aiff", flac: "audio/flac" };
 
-export function encodeAudio(chs: Float32Array[], sr: number, f: ExportFormat): Uint8Array {
+export function encodeAudio(chs: Float32Array[], sr: number, f: ExportFormat, source?: AudioBuffer): Uint8Array {
+  return tagRender(encode(chs, sr, f), source && renders.get(source));
+}
+
+function encode(chs: Float32Array[], sr: number, f: ExportFormat): Uint8Array {
   const bits = f.endsWith("16") ? 16 : 24;
   if (f.startsWith("wav")) return encodeWav(chs, sr, bits);
   if (f.startsWith("aiff")) return encodeAiff(chs, sr, bits);

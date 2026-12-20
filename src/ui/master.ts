@@ -1,3 +1,4 @@
+import { inheritRender, readRender, renders } from "../io/render-info.ts";
 import { app } from "./app.ts";
 import { button, download, h, knob, pickFile, select, toast } from "./dom.ts";
 import { EXPORT_FORMATS, MIME, decodeFile, encodeAudio, extOf, type ExportFormat } from "../io/audio.ts";
@@ -15,7 +16,12 @@ const st = {
 
 const PRESETS: [string, string][] = [["-14", "Streaming (-14 LUFS)"], ["-16", "Apple Music, podcasts (-16)"], ["-11", "Loud streaming (-11)"], ["-9", "Club (-9)"], ["-7", "Club, very loud (-7)"]];
 
-async function decode(f: File) { return decodeFile(app.ctx, await f.arrayBuffer(), f.name); }
+async function decode(f: File) {
+  const bytes = await f.arrayBuffer(), info = readRender(new Uint8Array(bytes));
+  const b = await decodeFile(app.ctx, bytes, f.name);
+  if (info) renders.set(b, info);
+  return b;
+}
 export const exportPref = { format: (localStorage.getItem("openprod-export-format") ?? "wav24") as ExportFormat };
 export function setExportFormat(f: ExportFormat) { exportPref.format = f; localStorage.setItem("openprod-export-format", f); }
 const chans = (b: AudioBuffer) => [b.getChannelData(0).slice(), (b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)).slice()];
@@ -30,10 +36,10 @@ function resample(b: AudioBuffer, sr: number): Promise<AudioBuffer> {
 async function run() {
   if (!st.mix) return;
   st.busy = true; app.render();
-  const sr = st.mix.sampleRate;
+  const source = st.mix, sr = source.sampleRate;
   const ref = st.ref ? await resample(st.ref, sr) : null;
   const w = new Worker(new URL("../master/master.worker.ts", import.meta.url), { type: "module" });
-  const ch = chans(st.mix), rch = ref ? chans(ref) : undefined;
+  const ch = chans(source), rch = ref ? chans(ref) : undefined;
   w.postMessage({ ch, sr, opt: { reference: rch, targetLufs: st.target, amount: st.amount, ceiling: st.ceiling, width: st.width } }, [...ch, ...(rch ?? [])].map((c) => c.buffer));
   w.onmessage = (e) => {
     w.terminate();
@@ -42,7 +48,7 @@ async function run() {
     const out: Float32Array[] = e.data.out;
     const b = app.ctx.createBuffer(2, out[0].length, sr);
     b.copyToChannel(out[0] as Float32Array<ArrayBuffer>, 0); b.copyToChannel(out[1] as Float32Array<ArrayBuffer>, 1);
-    st.out = b; st.report = e.data.report;
+    st.out = inheritRender(b, source); st.report = e.data.report;
     app.render();
   };
 }
@@ -101,7 +107,7 @@ export function masterView(): HTMLElement {
         button("Stop", () => { st.playing?.stop(); st.playing = null; app.render(); }, { class: "sm ghost" }),
         h("span", { class: "grow" }),
         select(exportPref.format, EXPORT_FORMATS, (v) => setExportFormat(v), "sm"),
-        button("Export", () => { if (!st.out) return; const e = extOf(exportPref.format); download(`${(st.mixName || "master").replace(/\.[^.]+$/, "")}-master.${e}`, encodeAudio(chans(st.out), st.out.sampleRate, exportPref.format), MIME[e]); }, { class: "sm" }),
+        button("Export", () => { if (!st.out) return; const e = extOf(exportPref.format); download(`${(st.mixName || "master").replace(/\.[^.]+$/, "")}-master.${e}`, encodeAudio(chans(st.out), st.out.sampleRate, exportPref.format, st.out), MIME[e]); }, { class: "sm" }),
         button("Send to DJ library", async () => { if (!st.out) return; const t = await addBufferToLibrary(st.out, `${(st.mixName || "Master").replace(/\.[^.]+$/, "").replace(/ \(rendered\)$/, "")} (master)`, ""); if (t) toast(`Added to the DJ library: ${t.bpm.toFixed(1)} BPM, ${t.key} ${t.keyName}`); }, { class: "sm ghost", title: "Analyse it and add it to the DJ library" })),
     ) : h("div", { class: "master-out empty" }, "Mastering runs in your browser. Nothing is uploaded."));
 }

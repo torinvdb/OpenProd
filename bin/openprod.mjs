@@ -160,7 +160,7 @@ function render() {
     console.log(`Rendering ${project ? what : `song "${what}"`}...`);
     const r = await page.evaluate(async ([proj, id, master, format]) => {
       const A = window.openprodApi;
-      if (proj) A.load(proj); else A.song(id);
+      if (proj) await A.importProject(proj); else A.song(id);
       const b = await A.render({ master: master === undefined ? undefined : Number(master) });
       return { m: A.measure(b), data: A.base64(A.encode(b, format)) };
     }, [project, what, masterLufs, format]);
@@ -187,15 +187,18 @@ function mix() {
       const [ib] = await D.importFiles([await file(fb)]);
       await D.load(0, ia); await D.load(1, ib);
       const ta = D.tracks().find((t) => t.id === ia);
-      const beats = Math.floor(((ta.duration * ta.bpm) / 60) / 16) * 16;
-      D.seekBeat(0, Math.max(0, beats - (bars + lead) * 4));
+      const phrase = bars >= 32 ? 32 : 16;
+      const beats = (ta.duration - ta.firstBeat) * ta.bpm / 60;
+      const cue = Math.max(0, Math.floor((beats - bars * 4 + 1e-6) / phrase) * phrase);
+      D.seekBeat(0, Math.max(0, cue - lead * 4));
+      D.xfader(0);
       await D.record(true);
       D.play(0);
       await new Promise((res) => setTimeout(res, 300));
-      D.automix(bars);
+      D.automix(bars, cue);
       while (D.mixing) await new Promise((res) => setTimeout(res, 250));
       const tb = D.tracks().find((t) => t.id === ib);
-      await new Promise((res) => setTimeout(res, (tail * 4 * 60000) / tb.bpm));
+      await new Promise((res) => setTimeout(res, (tail * 4 * 60000) / D.state()[1].bpm));
       const m = await D.record(false);
       return { m: A.measure(m), data: A.base64(A.encode(m, format)), a: { bpm: ta.bpm, key: ta.key }, b: { bpm: tb.bpm, key: tb.key } };
     }, [load(a, 0), load(b, 1), bars, lead, tail, format]);

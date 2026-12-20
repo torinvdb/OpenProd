@@ -1,11 +1,16 @@
+import { localSession } from "../dj/adapter.ts";
+import { mediaInfo } from "../dj/metadata.ts";
+import { keyName } from "../dj/analysis.ts";
+import type { DeckEq } from "../dj/deck.ts";
+import { bassTrade, nextPhrase } from "../dj/transition.ts";
+import { readRender, importedKey } from "../io/render-info.ts";
 import { app } from "./app.ts";
 import { button, download, fader, h, icon, knob, peakDb, pickFile, select, toast } from "./dom.ts";
 import { meter } from "./mixer.ts";
 import { DECK_FX, Deck, crossfade, type DeckFx } from "../dj/deck.ts";
-import { fromRekordboxXml, library, toM3u, toRekordboxXml, toTraktorNml, type DjTrack, type Playlist } from "../dj/library.ts";
-import { AUDIO_EXT, canPickFolder, pickFolder, readFolder, scanFiles, usbFiles, writeTo, zipOf } from "../dj/usb.ts";
+import { pathKey, matchCollection, fromRekordboxXml, library, toM3u, toRekordboxXml, toTraktorNml, type DjTrack, type Playlist } from "../dj/library.ts";
+import { relPath, AUDIO_EXT, canPickFolder, pickFolder, readFolder, scanFiles, usbFiles, writeTo, zipOf } from "../dj/usb.ts";
 import { decodeFile } from "../io/audio.ts";
-import { encodeWav } from "../io/wav.ts";
 import { Recorder } from "../core/recorder.ts";
 import { needle } from "../record.ts";
 import { MIME, encodeAudio, extOf } from "../io/audio.ts";
@@ -45,11 +50,11 @@ const dj = {
   autoSync: localStorage.getItem("openprod-autosync") !== "0",
   delMode: [false, false],
   filterQ: [1.2, 1.2],
-  automix: null as null | { from: number; to: number; bars: number; phase: "wait" | "mix"; startAt: number; eqFrom: number; x0: number },
+  automix: null as null | { from: number; to: number; bars: number; phase: "wait" | "mix"; startAt: number; eqFrom: number; eqTo: DeckEq; filterFrom: number; x0: number; armed: boolean },
   automixBars: 16,
   rec: null as Recorder | null,
   lastMix: null as AudioBuffer | null,
-  pending: new Map<string, (r: { tempo: { bpm: number; firstBeat: number }; key: { name: string; camelot: string }; wf: Wave; loud: { lufs: number; peak: number } }) => void>(),
+  pending: new Map<string, (r: { fit:number; varying:boolean; fullScale:boolean; tempo: { bpm: number; firstBeat: number; confidence:number }; key: { name: string; camelot: string }; wf: Wave; loud: { lufs: number; peak: number } }) => void>(),
 };
 
 async function setup() {
@@ -127,29 +132,105 @@ function analyze(buf: AudioBuffer, id: string) {
 
 // Imports audio files into the library: decodes, analyses (tempo, grid, key, loudness) and stores them.
 // Returns the new or existing track for each file, by file name, so playlists can refer to them.
-async function importFiles(files: File[], quiet = false): Promise<Map<string, DjTrack>> {
+function cacheWave(id:string, wave:Wave) {
+  dj.waves.set(id,wave);
+  for(const key of dj.waves.keys()) {
+    if(dj.waves.size<=8) break;
+    if(key!==id && !dj.decks.some(d=>d.track?.id===key)) dj.waves.delete(key);
+  }
+}
+async function rememberWave(id:string,wave:Wave) {
+  cacheWave(id,wave);
+  await library.putAudio("wave:"+id,new Blob([wave.low.slice(),wave.mid.slice(),wave.high.slice()]));
+}
+function camelot(value:string) {
+  const s=value.trim().toUpperCase().replace(/\s*(MINOR|MIN)$/,"M").replace(/\s*(MAJOR|MAJ)$/,"");
+  for(let i=1;i<=12;i++) for(const mode of ["A","B"]) {
+    const code=i+mode;
+    if(s===code || s===keyName(code).toUpperCase()) return code;
+  }
+  return "";
+}
+function facts(r:Awaited<ReturnType<typeof analyze>>) {
+  return {...r.tempo,key:r.key.camelot,fit:r.fit,varying:r.varying,fullScale:r.fullScale};
+}
+function applyImport(t:DjTrack,r:Partial<DjTrack>){
+  const validGrid=r.grid?.every(a=>a.sec<t.duration)??true;
+  t.curated={key:r.keyName,grid:r.grid,average:r.average};
+  if(validGrid && t.gridSource!=="manual" && r.bpm && r.bpm>=20 && r.bpm<=400 && (r.firstBeat??0)<t.duration){
+    t.bpm=r.bpm;t.firstBeat=r.firstBeat??t.firstBeat;t.gridSource="imported";t.grid=r.grid;t.average=r.average;
+  }
+  const code=camelot(r.keyName??"");
+  if(code && t.keySource!=="manual") { t.key=code;t.keyName=keyName(code);t.keySource="imported"; }
+  for(const cue of r.cues??[]) {
+    if(cue.sec>=t.duration || (cue.end??0)>t.duration) continue;
+    if(t.cues.some(c=>c.n===cue.n && (c.n>=0 || c.sec===cue.sec))) continue;
+    t.cues.push(cue);
+  }
+}
+// Serialize batches. A decode already running may finish, but no new bulk
+// decoding or worker analysis starts during a performance.
+let bulkTail = Promise.resolve();
+function importFiles(files: File[], quiet = false) {
+  const batch = bulkTail.then(() => importBatch(files, quiet));
+  bulkTail = batch.then(() => {}, () => {});
+  return batch;
+}
+async function waitForPause() {
+  while (anyDeckPlaying() || app.engine.playing || dj.rec?.recording) {
+    if (dj.busy !== "Import queued until playback stops") {
+      dj.busy = "Import queued until playback stops";
+      app.render();
+    }
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+}
+async function importBatch(files: File[], quiet: boolean): Promise<Map<string, DjTrack>> {
   if (!dj.ready) await setup();
   const byName = new Map<string, DjTrack>();
   const audio = files.filter((f) => /^audio\//.test(f.type) || AUDIO_EXT.test(f.name));
   let n = 0, failed = 0;
   for (const f of audio) {
-    const dup = dj.tracks.find((t) => t.file === f.name && (!t.size || t.size === f.size));
-    if (dup) { byName.set(f.name, dup); continue; }
+    if(!f.size || f.size>128*1024*1024) { failed++; toast("Choose a nonempty audio file up to 128 MiB.", "error"); continue; }
+    await waitForPause();
     dj.busy = `Analysing ${++n} of ${audio.length}: ${f.name}`;
     app.render();
     try {
-      const buf = await decodeFile(app.ctx, await f.arrayBuffer(), f.name);
+      const path=pathKey(relPath(f));
+      const relative=path.includes("/")?path:undefined;
+      const data = await f.arrayBuffer(), info = readRender(new Uint8Array(data));
+      await waitForPause();
+      const bytes=new Uint8Array(data);
+      const media=mediaInfo(bytes);
+      let same=false;
+      for(const prev of dj.tracks.filter(t=>t.file===f.name && t.relative===relative && t.size===f.size)){
+        const blob=await library.audio(prev.id);
+        if(!blob) continue;
+        const old=new Uint8Array(await blob.arrayBuffer());
+        if(old.length===bytes.length && old.every((v,i)=>v===bytes[i])) { byName.set(path,prev);same=true;break; }
+      }
+      if(same) continue;
+      await waitForPause();
+      const buf = await decodeFile(app.ctx, data, f.name);
+      if(buf.duration>1200 || buf.numberOfChannels>8 || buf.length>60e6) throw Error("Audio exceeds analysis limits");
       const id = uid("d");
+      await waitForPause();
       const r = await analyze(buf, id);
       const base = f.name.replace(/\.[^.]+$/, "");
       const [artist, title] = base.includes(" - ") ? base.split(" - ", 2) : ["", base];
-      const t: DjTrack = { id, title: title.trim(), artist: artist.trim(), file: f.name, duration: buf.duration, bpm: r.tempo.bpm, firstBeat: r.tempo.firstBeat,
-        key: r.key.camelot, keyName: r.key.name, cues: [], added: Date.now(), lufs: r.loud.lufs, peak: r.loud.peak, format: (f.name.match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toLowerCase(), size: f.size };
-      dj.waves.set(id, r.wf);
+      const t: DjTrack = { id, relative, title: title.trim(), artist: artist.trim(), file: f.name, duration: buf.duration, bpm: info?.bpm ?? r.tempo.bpm, firstBeat: info?.firstBeat ?? r.tempo.firstBeat,
+        ...importedKey(info, r.key), cues: [], added: Date.now(), lufs: r.loud.lufs, peak: r.loud.peak, format: (f.name.match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toLowerCase(), size: f.size };
+      t.media=media;t.decoded={rate:buf.sampleRate,channels:buf.numberOfChannels};
+      t.title=media.tags.title||t.title;t.artist=media.tags.artist||t.artist;
+      t.analysis=facts(r);t.score=info;t.gridSource=info?"score-tag":"audio";
+      const bpm=Number(media.tags.bpm), code=camelot(media.tags.key??"");
+      if(!info && bpm>=20 && bpm<=400){t.bpm=bpm;t.gridSource="embedded";}
+      if(!info?.key && code){t.key=code;t.keyName=keyName(code);t.keySource="embedded";}
+      await rememberWave(id,r.wf);
       await library.putAudio(id, f);
       await library.put(t);
       dj.tracks.unshift(t);
-      byName.set(f.name, t);
+      byName.set(path, t);
     } catch (e) {
       failed++;
       toast(`Could not read ${f.name}: ${e instanceof Error ? e.message : e}`, "error");
@@ -165,7 +246,7 @@ async function importFiles(files: File[], quiet = false): Promise<Map<string, Dj
 export async function addBufferToLibrary(b: AudioBuffer, title: string, artist = "") {
   const chs = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i));
   const name = `${artist ? `${artist} - ` : ""}${title}.wav`.replace(/[\\/:*?"<>|]/g, "_");
-  const file = new File([encodeWav(chs, b.sampleRate, 24) as BlobPart], name, { type: "audio/wav" });
+  const file = new File([encodeAudio(chs, b.sampleRate, "wav24", b) as BlobPart], name, { type: "audio/wav" });
   const r = await importFiles([file], true);
   return r.get(name);
 }
@@ -179,11 +260,16 @@ async function importFolder(files?: File[]) {
     }
   } catch { return; }
   if (!files?.length) return;
-  const scan = await scanFiles(files);
+  let scan;
+  try { scan = await scanFiles(files); }
+  catch { toast("Cannot read this collection. Check file size and format.", "error"); return; }
   const byName = await importFiles(scan.audio, true);
   let lists = 0;
   for (const p of scan.playlists) {
-    const ids = p.files.map((f) => byName.get(f)?.id ?? dj.tracks.find((t) => t.file === f)?.id).filter((x): x is string => !!x);
+    const ids = p.files.flatMap(f=>{
+      const matches=dj.tracks.filter(t=>t.file===f);
+      return matches.length===1?[matches[0].id]:[];
+    });
     if (!ids.length) continue;
     const pl: Playlist = dj.playlists.find((x) => x.name === p.name) ?? { id: uid("p"), name: p.name, tracks: [] };
     for (const id of ids) if (!pl.tracks.includes(id)) pl.tracks.push(id);
@@ -192,10 +278,9 @@ async function importFolder(files?: File[]) {
     lists++;
   }
   let cues = 0;
-  for (const r of scan.rekordbox) {
-    const t = dj.tracks.find((x) => x.file === r.file);
-    if (!t) continue;
-    Object.assign(t, { bpm: r.bpm || t.bpm, firstBeat: r.firstBeat ?? t.firstBeat, keyName: r.keyName || t.keyName, cues: r.cues?.length ? r.cues : t.cues });
+  const candidates=scan.audio.length?[...byName.values()]:dj.tracks;
+  for (const [t,r] of matchCollection(candidates,scan.rekordbox)) {
+    applyImport(t,r);
     await library.put(t);
     cues++;
   }
@@ -247,7 +332,13 @@ async function loadToDeck(t: DjTrack, i: number) {
   const blob = await library.audio(t.id);
   if (!blob) return toast("The audio for this track is missing. Import it again.", "error");
   const buf = await decodeFile(app.ctx, await blob.arrayBuffer(), t.file);
-  if (!dj.waves.has(t.id)) dj.waves.set(t.id, (await analyze(buf, `w${t.id}`)).wf);
+  if (!dj.waves.has(t.id)) {
+    const cached=await library.audio("wave:"+t.id);
+    if(cached && cached.size<=360000 && cached.size%3===0){
+      const a=new Uint8Array(await cached.arrayBuffer()),n=a.length/3;
+      cacheWave(t.id,{low:a.subarray(0,n),mid:a.subarray(n,2*n),high:a.subarray(2*n)});
+    }
+  }
   const d = dj.decks[i];
   d.load(t, buf);
   d.syncLock = false;
@@ -317,7 +408,8 @@ function syncTick() {
     if (s.deck === undefined && s.phase === undefined && !app.engine.playing && dj.decks.every((x) => !x.playing || x === d)) continue;
     const want = s.bpm / d.track.bpm;
     if (Math.abs(want - d.rate) > 1e-5) { d.setRate(want, true); if (Math.abs(want - d.rate) > 0.01) d.retimeFx(); }
-    if (!d.playing || s.phase === undefined) continue;
+    // A scheduled cue may intentionally differ from the detected beat phase.
+    if (!d.playing || s.phase === undefined || dj.automix?.to === d.index) continue;
     let err = s.phase - d.phase();
     if (err > 0.5) err -= 1;
     if (err < -0.5) err += 1;
@@ -329,8 +421,9 @@ function syncTick() {
 }
 
 // ---------- auto mix ----------
-// Starts the other deck on the next 16-beat phrase of the playing one, then blends over the chosen bars with a bass swap.
-function startAutomix() {
+// Starts the other deck on the next phrase of the playing one, then blends over the chosen bars with a bass swap.
+function startAutomix(targetBeat?: number) {
+  if (dj.automix) return;
   const from = dj.decks.find((d) => d.playing && d.track);
   const to = from && dj.decks.find((d) => d !== from && d.track);
   if (!from || !to) return toast("Auto mix needs one deck playing and a track on the other deck", "error");
@@ -340,8 +433,9 @@ function startAutomix() {
   to.sync(from.bpm);
   dj.master = from.index;
   const beat = (from.posNow() - from.track!.firstBeat) / from.beatLen;
-  const startBeat = Math.ceil((beat + 0.5) / 16) * 16;
-  dj.automix = { from: from.index, to: to.index, bars: dj.automixBars, phase: "wait", startAt: startBeat, eqFrom: dj.eq[from.index].low, x0: dj.xfader };
+  const startBeat = targetBeat ?? nextPhrase(beat, dj.automixBars);
+  dj.automix = { from: from.index, to: to.index, bars: dj.automixBars, phase: "wait", startAt: startBeat, eqFrom: dj.eq[from.index].low,
+    eqTo: { ...dj.eq[to.index] }, filterFrom: dj.filter[from.index], x0: dj.xfader, armed: false };
   app.render();
 }
 
@@ -367,7 +461,19 @@ function saveMix() {
   download(`openprod-mix-${stamp}.${e}`, encodeAudio([b.getChannelData(0), b.getChannelData(1)], b.sampleRate, exportPref.format), MIME[e]);
 }
 
-function stopAutomix() { dj.automix = null; app.render(); }
+function stopAutomix() {
+  const am = dj.automix;
+  if (!am) return;
+  dj.automix = null;
+  const to = dj.decks[am.to];
+  if (am.phase === "wait" && am.armed) {
+    to.pause();
+    dj.eq[am.to] = am.eqTo;
+    to.setEq(am.eqTo);
+  }
+  to.syncLock = false;
+  app.render();
+}
 
 let amRender = 0;
 // Piecewise linear value through [k, v] points, holding the ends.
@@ -380,33 +486,46 @@ function automixTick() {
   const am = dj.automix;
   if (!am) return;
   const from = dj.decks[am.from], to = dj.decks[am.to];
-  if (!from.track || !to.track) { dj.automix = null; return; }
+  if (!from.track || !to.track || (!from.playing && am.phase === "wait")) return stopAutomix();
   const beat = (from.posNow() - from.track.firstBeat) / from.beatLen;
   if (am.phase === "wait") {
-    if (beat >= am.startAt - 0.02) {
-      to.play();
-      to.sync(from.bpm, from.phase());
-      am.phase = "mix";
-      am.x0 = dj.xfader;
-      app.render();
+    const remaining = am.startAt - beat;
+    if (!am.armed && remaining <= 0.5) {
+      dj.eq[am.to].low = -26;
+      dj.eq[am.to].high = -12;
+      to.setEq(dj.eq[am.to]);
+      to.launchAt(app.ctx.currentTime + remaining * 60 / from.bpm);
+      am.armed = true;
     }
-    return;
+    if (remaining > 0) {
+      // Close the silent channel gradually before cueing, even from centre.
+      const progress = Math.max(0, 1 - remaining / 4);
+      dj.xfader = am.x0 + (am.from - am.x0) * progress;
+      applyXfader();
+      return;
+    }
+    to.playing = true;
+    am.phase = "mix";
+    am.x0 = am.from;
+    app.render();
   }
-  const k = Math.min(1, (beat - am.startAt) / (am.bars * 4));
+  const elapsed = beat - am.startAt;
+  const k = from.playing ? Math.min(1, elapsed / (am.bars * 4)) : 1;
   const end = am.to === 1 ? 1 : 0;
   // A DJ-style blend: bring the new track in without its bass and with soft highs,
   // swap the bass halfway, then filter the old track out and finish the crossfade.
   dj.xfader = ramp(k, [[0, am.x0], [0.25, 0.5], [0.6, 0.5], [0.92, end]]);
-  dj.eq[am.to].low = k < 0.5 ? -26 : 0;
-  dj.eq[am.to].high = ramp(k, [[0, -12], [0.3, 0]]);
-  dj.eq[am.from].low = k < 0.5 ? am.eqFrom : -26;
-  dj.filter[am.from] = ramp(k, [[0.6, 0], [0.95, 0.45]]);
+  const [outDb, inDb] = bassTrade(k * am.bars * 4, am.bars);
+  dj.eq[am.to].low = Math.max(-26, am.eqTo.low + inDb);
+  dj.eq[am.to].high = ramp(k, [[0, -12], [0.3, am.eqTo.high]]);
+  dj.eq[am.from].low = Math.max(-26, am.eqFrom + outDb);
+  dj.filter[am.from] = ramp(k, [[0.6, am.filterFrom], [0.95, 0.45]]);
   from.setEq(dj.eq[am.from]); to.setEq(dj.eq[am.to]); from.setFilter(dj.filter[am.from]);
   applyXfader();
   if (k >= 1) {
     from.pause();
     dj.eq[am.from].low = am.eqFrom; from.setEq(dj.eq[am.from]);
-    dj.filter[am.from] = 0; from.setFilter(0);
+    dj.filter[am.from] = am.filterFrom; from.setFilter(am.filterFrom);
     dj.master = am.to; to.syncLock = false;
     dj.automix = null;
     app.render();
@@ -521,11 +640,11 @@ function deckView(d: Deck): HTMLElement {
         button("Delete", () => { dj.delMode[i] = !dj.delMode[i]; app.render(); }, { class: `xs ghost cue-del ${dj.delMode[i] ? "on warn" : ""}`, title: "Tap a hot cue to delete it. Shift-click also deletes" })),
       h("div", { class: `hotcues ${dj.delMode[i] ? "deleting" : ""}` }, ...Array.from({ length: 8 }, (_, n) => {
         const cue = d.cues().find((c) => c.n === n);
-        return button(h("span", null, h("b", null, String(n + 1)), cue ? h("small", null, fmtTime(cue.sec)) : null), (e) => {
+        return button(h("span", null, h("b", null, String(n + 1)), cue ? h("small", null, (cue.end ? "Loop " : "") + fmtTime(cue.sec)) : null), (e) => {
           d.hotcue(n, e.shiftKey || dj.delMode[i]);
           if (dj.delMode[i] && !d.cues().some((c) => c.n >= 0)) dj.delMode[i] = false;
         }, { class: `cuepad ${cue ? "set" : ""}`, id: `${g}.hotcue_${n + 1}_activate`, learnOnly: true,
-          title: cue ? (dj.delMode[i] ? "Delete this cue" : `Jump to ${fmtTime(cue.sec)}. Shift-click deletes`) : "Set a hot cue here" });
+          title: cue ? (dj.delMode[i] ? "Delete this cue" : `Jump to ${fmtTime(cue.sec)}. Shift-click deletes`) : d.loop ? "Save this loop" : "Set a hot cue here" });
       }).map((b, n) => { if (d.cues().some((c) => c.n === n)) b.style.setProperty("--cue", cueColor(n)); return b; }))),
     h("div", { class: "dsec" }, h("div", { class: "glabel" }, "Loop"),
       h("div", { class: "loops" }, ...[1, 2, 4, 8, 16].map((b) => button(String(b), () => (loopOn(b) ? d.beatloop(null) : d.beatloop(b)), { class: `xs ${loopOn(b) ? "on" : ""}`, id: `${g}.beatloop_${b}_toggle`, learnOnly: true, title: `${b} beat loop` }))),
@@ -643,7 +762,7 @@ export function djView(): HTMLElement {
       button("Auto sync", () => { dj.autoSync = !dj.autoSync; localStorage.setItem("openprod-autosync", dj.autoSync ? "1" : "0"); app.render(); }, { class: `xs ${dj.autoSync ? "on" : ""}`, title: "A deck that starts while another plays locks to it on the beat" }),
       dj.automix
         ? button(dj.automix.phase === "wait" ? "Waiting for the phrase..." : "Stop auto mix", stopAutomix, { class: "xs on warn", title: "Cancel the transition" })
-        : button("Auto mix", startAutomix, { class: "xs", title: "Start the other deck on the next phrase and blend into it with a bass swap" }),
+        : button("Auto mix", () => startAutomix(), { class: "xs", title: "Start the other deck on the next phrase and blend into it with a bass swap" }),
       select(String(dj.automixBars), [["8", "8 bars"], ["16", "16 bars"], ["32", "32 bars"]], (v) => { dj.automixBars = Number(v); }, "xs")),
     h("div", { class: "row center recrow" },
       button(h("span", null, icon("rec"), dj.rec?.recording ? h("span", { class: "rec-time" }, "0:00") : "Record mix"), toggleRecord, { class: `xs rec ${dj.rec?.recording ? "on" : ""}`, title: "Record everything you hear to a file" }),
@@ -716,9 +835,10 @@ function libraryView(): HTMLElement {
   const pl = dj.playlists.find((p) => p.id === dj.libFilter);
   let list = dj.tracks;
   if (pl) list = pl.tracks.map((id) => dj.tracks.find((t) => t.id === id)).filter((t): t is DjTrack => !!t);
-  if (dj.libFilter === "key" && lead) list = list.filter((t) => compatible(lead.key, t.key) && Math.abs(t.bpm - lead.bpm) / lead.bpm < 0.08);
+  const fits=(t:DjTrack)=>!!lead && compatible(lead.key,t.key) && Math.abs(t.bpm-lead.bpm)/lead.bpm<0.08;
+  if (dj.libFilter === "key" && lead) list = list.filter(fits);
   if (dj.libFilter === "recent") list = [...list].sort((a, b) => b.added - a.added).slice(0, 25);
-  if (q) list = list.filter((t) => `${t.title} ${t.artist} ${t.key} ${t.keyName} ${t.format ?? ""}`.toLowerCase().includes(q));
+  if (q) list = list.filter((t) => `${t.title} ${t.artist} ${t.relative??""} ${t.key} ${t.keyName} ${Object.values(t.media?.tags??{}).join(" ")} ${t.format ?? ""}`.toLowerCase().includes(q));
   const { key, dir } = dj.sort;
   // Playlists keep their own order until a column is clicked.
   if (!pl || dj.sort.key !== "added") list = [...list].sort((a, b) => { const x = a[key] ?? "", y = b[key] ?? ""; return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * dir; });
@@ -728,9 +848,9 @@ function libraryView(): HTMLElement {
     else { const p = dj.playlists.find((x) => x.id === v); if (p) await addToPlaylist(p, [t.id]); }
   }, "xs addlist");
   const rows = list.map((t) => {
-    const tr = h("tr", { class: lead && compatible(lead.key, t.key) ? "inkey" : "", draggable: "true", ondblclick: () => loadToDeck(t, dj.decks[0].playing && !dj.decks[1].playing ? 1 : 0) },
+    const tr = h("tr", { class: fits(t) ? "inkey" : "", draggable: "true", ondblclick: () => loadToDeck(t, dj.decks[0].playing && !dj.decks[1].playing ? 1 : 0) },
       h("td", { class: "ab" }, button("A", () => loadToDeck(t, 0), { class: "xs deck-a-btn" }), button("B", () => loadToDeck(t, 1), { class: "xs deck-b-btn" })),
-      h("td", null, t.title), h("td", { class: "muted" }, t.artist), h("td", { class: "num" }, t.bpm.toFixed(2)),
+      h("td", null, button(t.title, () => trackDetails(t), { class:"ghost xs", title:"Track details" })), h("td", { class: "muted" }, t.artist), h("td", { class: "num" }, t.bpm.toFixed(2)),
       h("td", { class: "num key-cell" }, `${t.key} ${t.keyName}`), h("td", { class: "num muted" }, fmtTime(t.duration)),
       h("td", { class: "num muted", title: t.peak !== undefined ? `True peak ${t.peak} dBTP` : "" }, t.lufs !== undefined && isFinite(t.lufs) ? t.lufs.toFixed(1) : ""),
       h("td", { class: "muted xs" }, (t.format ?? t.file.split(".").pop() ?? "").toUpperCase()),
@@ -764,7 +884,7 @@ function libraryView(): HTMLElement {
     h("nav", { class: "lib-side" },
       h("div", { class: "glabel" }, "Collection"),
       folder("all", "All tracks", dj.tracks.length),
-      folder("key", "Fits the playing deck", lead ? dj.tracks.filter((t) => compatible(lead.key, t.key)).length : 0),
+      folder("key", "Fits the playing deck", lead ? dj.tracks.filter(fits).length : 0),
       folder("recent", "Recently added", Math.min(25, dj.tracks.length)),
       h("div", { class: "glabel row" }, "Playlists", h("span", { class: "grow" }), button(icon("plus"), () => newPlaylist(), { class: "xs ghost", title: "New playlist. Drag tracks onto a playlist to add them" })),
       ...dj.playlists.map(plItem),
@@ -779,16 +899,18 @@ function libraryView(): HTMLElement {
       button("Import Rekordbox XML", async () => {
         const [f] = await pickFile(".xml");
         if (!f) return;
-        const rows = fromRekordboxXml(await f.text());
+        let rows;
+        try {
+          if(f.size>4194304) throw Error();
+          rows = fromRekordboxXml(await f.text());
+        } catch { toast("Choose a valid rekordbox collection up to 4 MiB.", "error");return; }
         let n = 0;
-        for (const r of rows) {
-          const t = dj.tracks.find((x) => x.file === r.file);
-          if (!t) continue;
-          Object.assign(t, { bpm: r.bpm || t.bpm, firstBeat: r.firstBeat ?? t.firstBeat, keyName: r.keyName || t.keyName, cues: r.cues?.length ? r.cues : t.cues });
+        for (const [t,r] of matchCollection(dj.tracks,rows)) {
+          applyImport(t,r);
           await library.put(t);
           n++;
         }
-        toast(`Updated ${n} of ${rows.length} tracks (matched by file name)`);
+        toast(`Updated ${n} of ${rows.length} tracks (unique matches)`);
         app.render();
       }, { class: "xs ghost" }),
       h("label", { class: "xs muted", title: "Where these files live on your computer, for the XML and NML exports. USB exports fill this in themselves." }, "Music folder",
@@ -922,7 +1044,7 @@ function paintZoom(c: HTMLCanvasElement, wf: Wave | undefined, d: Deck, t: DjTra
 // The DJ side of window.openprodApi. Decks are 0 (A) and 1 (B).
 export const djApi = {
   ready: () => setup(),
-  tracks: () => dj.tracks.map(({ id, title, artist, bpm, key, keyName, duration, lufs, format }) => ({ id, title, artist, bpm, key, keyName, duration, lufs, format })),
+  tracks: () => dj.tracks.map(({ id, title, artist, bpm, key, keyName, keySource, firstBeat, duration, lufs, format }) => ({ id, title, artist, bpm, key, keyName, keySource, firstBeat, duration, lufs, format })),
   playlists: () => dj.playlists.map((p) => ({ id: p.id, name: p.name, tracks: [...p.tracks] })),
   async newPlaylist(name: string, ids: string[] = []) { const p: Playlist = { id: uid("p"), name, tracks: ids }; dj.playlists.push(p); await library.putPlaylist(p); app.render(); return p.id; },
   async importFiles(files: File[]) { const m = await importFiles(files, true); return [...m.values()].map((t) => t.id); },
@@ -944,9 +1066,110 @@ export const djApi = {
   filter(deck: number, v: number) { dj.filter[deck] = v; dj.decks[deck].setFilter(v); app.render(); },
   fader(deck: number, v: number) { dj.decks[deck].setFader(v); app.render(); },
   hotcue(deck: number, n: number) { dj.decks[deck].hotcue(n); app.render(); },
-  automix(bars = 16) { dj.automixBars = bars; startAutomix(); },
+  automix(bars = 16, targetBeat?: number) { dj.automixBars = bars; startAutomix(targetBeat); },
   get mixing() { return dj.automix ? { phase: dj.automix.phase, bars: dj.automix.bars } : null; },
-  state: () => dj.decks.map((d) => ({ track: d.track?.title ?? null, playing: d.playing, bpm: d.bpm, sync: d.syncLock, beat: d.track ? (d.posNow() - d.track.firstBeat) / d.beatLen : 0 })),
+  state: () => dj.decks.map((d) => ({ track: d.track?.title ?? null, playing: d.playing, bpm: d.bpm, sync: d.syncLock, launch: d.launchReport ? { ...d.launchReport } : null, beat: d.track ? (d.posNow() - d.track.firstBeat) / d.beatLen : 0 })),
   async record(on: boolean) { if (!!dj.rec?.recording !== on) await toggleRecord(); return dj.lastMix; },
   get lastMix() { return dj.lastMix; },
 };
+
+function trackDetails(t:DjTrack) {
+  const m=t.media, tags=m?.tags??{}, a=t.analysis;
+  const row=(label:string,value?:string|number)=>[h("dt",null,label),h("dd",null,value??"Unknown")];
+  const format=m?.compressed && t.size && t.duration
+    ? Math.round(t.size*8/t.duration/1000)+" kb/s file average · "+(m.vbr?"VBR":"rate mode unknown")
+    : m?.bits ? m.bits+" bit" : "Depth unknown";
+  const note=h("p",{role:"status"});
+  const bpm=h("input",{type:"number",min:20,max:400,step:"any",value:t.bpm,"aria-label":"Grid BPM"});
+  const start=h("input",{type:"number",min:0,max:t.duration,step:"any",value:t.firstBeat,"aria-label":"First beat"});
+  const key=h("input",{value:t.key,maxLength:6,"aria-label":"Camelot key"});
+  const busy=()=>anyDeckPlaying() || app.engine.playing || !!dj.rec?.recording;
+  const save=button("Save corrections",async()=>{
+    const code=camelot(key.value);
+    if(busy()){note.textContent="Pause the decks before editing.";return;}
+    if(!code || !bpm.value || !start.value || !bpm.checkValidity() || !start.checkValidity() || start.valueAsNumber>=t.duration){
+      note.textContent="Check tempo, first beat and Camelot key.";return;
+    }
+    const next={...t};
+    if(code!==t.key){ next.key=code;next.keyName=keyName(code);next.keySource="manual"; }
+    if(bpm.valueAsNumber!==t.bpm || start.valueAsNumber!==t.firstBeat){
+      next.bpm=bpm.valueAsNumber;next.firstBeat=start.valueAsNumber;next.gridSource="manual";delete next.grid;delete next.average;
+    }
+    try { await library.put(next); Object.assign(t,next); dialog.close();app.render(); }
+    catch {note.textContent="Could not save corrections.";}
+  },{class:"primary"});
+  const redo=button("Reanalyze",async()=>{
+    if(busy()){note.textContent="Pause the decks before analysis.";return;}
+    redo.disabled=save.disabled=true;
+    note.textContent="Analyzing local audio…";
+    try {
+      const blob=await library.audio(t.id);
+      if(!blob || blob.size>128*1024*1024) throw Error();
+      const data=await blob.arrayBuffer(),media=mediaInfo(new Uint8Array(data));
+      const b=await decodeFile(app.ctx,data,t.file);
+      if(b.duration>1200 || b.length>60e6 || b.numberOfChannels>8) throw Error();
+      if (busy() || !dialog.open) {note.textContent="Pause playback before analysis.";return;}
+      const r=await analyze(b,uid("analysis"));
+      if(!dialog.open || busy()) {note.textContent="Paused. Retry with decks stopped.";return;}
+      const next={...t,media,analysis:facts(r),decoded:{rate:b.sampleRate,channels:b.numberOfChannels},...r.loud};
+      if(t.gridSource==="audio"){next.bpm=r.tempo.bpm;next.firstBeat=r.tempo.firstBeat;}
+      if(t.keySource==="audio")Object.assign(next,importedKey(undefined,r.key));
+      await rememberWave(t.id,r.wf);
+      await library.put(next);Object.assign(t,next);
+      dialog.close();app.render();trackDetails(t);
+    } catch {note.textContent="Analysis failed. Check the local file.";}
+    finally {redo.disabled=save.disabled=false;}
+  });
+  const art=m?.cover && ["image/png","image/jpeg"].includes(m.cover.type) ? URL.createObjectURL(m.cover) : "";
+  const session=localSession(t);
+  const preview=h("output",{"aria-live":"polite"});
+  const options=(["metadata.read","cues.read"] as const).map(cap=>{
+    const toggle=h("input",{type:"checkbox"});
+    toggle.onchange=()=>{
+      if(toggle.checked) session.grant(cap);
+      else {session.revoke(cap);preview.textContent="";}
+    };
+    return h("label",null,toggle,cap==="metadata.read"?"Title, artist, BPM and key":"Cue and loop times");
+  });
+  const permissions=h("details",null,h("summary",null,"Local adapter preview"),
+    h("p",null,"Read this track only. No network. Closing disconnects."),options,
+    h("div",{class:"bench-line"},button("Preview allowed data",async()=>{
+      preview.textContent="";
+      try {
+        const parts=[];
+        if(options[0].querySelector("input")!.checked){
+          const data=await session.read("metadata.read",t.id);
+          parts.push([data.title,data.artist,data.bpm+" BPM",data.key].filter(Boolean).join(" · "));
+        }
+        if(options[1].querySelector("input")!.checked){
+          const cues=await session.read("cues.read",t.id);
+          parts.push(cues.map(c=>c.sec+" s"+(c.end?" to "+c.end+" s":"")).join(", ")||"No cues");
+        }
+        preview.textContent=parts.join(" / ")||"No access granted";
+      } catch {preview.textContent="Read unavailable. Check permissions or session quota.";}
+    }), button("Disconnect",()=>{session.disconnect();dialog.close();})),preview);
+  const dialog=h("dialog",{class:"track-info","aria-label":"Track details"},
+    h("div",{class:"bench-line"},art?h("img",{src:art,alt:"Embedded cover",width:72,height:72}):h("small",null,"No artwork"),
+      h("h2",null,t.title),button("Close",()=>dialog.close())),
+    h("dl",null,
+      row("Artist",t.artist||undefined),row("Album artist",tags.albumArtist),row("Album",tags.album),
+      row("Genre / year",[tags.genre,tags.year].filter(Boolean).join(" · ")||undefined),row("ISRC",tags.isrc),
+      row("Title / artist source",[tags.title?"tag":"filename",tags.artist?"tag":t.artist?"filename":"missing"].join(" / ")),
+      row("File",t.relative??t.file),row("Audio",[m?.container??"Unknown container",m?.codec??"Unknown codec",format].join(" · ")),
+      row("Source",m?.rate?m.rate+" Hz · "+m.channels+" ch":undefined),
+      row("Playback",t.decoded?t.decoded.rate+" Hz · "+t.decoded.channels+" ch · "+t.duration.toFixed(2)+" s":undefined),
+      row("Levels",t.peak!==undefined?t.lufs+" LUFS · "+t.peak+" dBTP"+(a?.fullScale?" · full-scale sample":""):undefined),
+      row("Tags",[t.score?.bpm??tags.bpm,t.score?.key||tags.key].filter(Boolean).join(" · ")||"No tempo or key tag"),
+      row("Playing key",t.key+" "+t.keyName),
+      t.curated && row("XML key",t.curated.key||"Unknown"),
+      t.grid && t.grid.length>1 ? row("Tempo grid",t.grid.length+" anchors · "+t.grid.map(a=>a.bpm).slice(0,8).join(" → ")+" BPM. Deck uses the first tempo only. Editing the grid exports a single tempo.") : null,
+      row("Grid / key source",(t.gridSource??"unknown")+" / "+(t.keySource??"unknown")),
+      row("Audio estimate",a?(a.confidence?a.bpm+" BPM · confidence "+a.confidence.toFixed(2):"No pulse · 120 BPM fallback")+" · "+(a.fit?a.key+" · key fit "+a.fit.toFixed(2):"No tonal evidence"):undefined),
+      row("Cues and loops",t.cues.map(c=>(c.n<0?"Memory":c.n+1)+" at "+c.sec.toFixed(2)+(c.end?" to "+c.end.toFixed(2):"")+" s").join(", ")||"None")),
+    h("small",null,(a?.varying?"Tempo may vary. ":"")+"Single tempo grid. Verify the downbeat and half or double tempo by ear. Key fit measures correlation, not certainty."),
+    h("div",{class:"zone-grid"},h("label",null,"BPM",bpm),h("label",null,"First beat (s)",start),h("label",null,"Camelot",key)),
+    h("div",{class:"bench-line"},button("Half",()=>bpm.value=String(bpm.valueAsNumber/2)),button("Double",()=>bpm.value=String(bpm.valueAsNumber*2)),redo,save),note,permissions);
+  dialog.onclose=()=>{session.disconnect();if(art)URL.revokeObjectURL(art);dialog.remove();};
+  document.body.append(dialog);
+  dialog.showModal();
+}

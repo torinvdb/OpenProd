@@ -34,7 +34,7 @@ Everything runs locally. MIT licensed. Feedback and controller mappings welcome.
 
 ## Brand
 
-The mark is a vinyl record drawn from code (`src/record.ts`): dark grooves, a teal-to-blue label with a text ring, and a fixed sheen. It spins at 33 1/3 rpm on the intro, and in the top bar while music plays. Use `public/icon.svg` for avatars and thumbnails; it scales to any size.
+The O is a record. The lowercase p carries the stylus. Use the dark or light background version of the wordmark, or mono for one ink. All letterforms are paths. The small icon keeps a single groove and a centre label. Regenerate the SVG files with `node scripts/icons.mjs`. Add `--png` for the app icons and the 1200 by 630 social card when Playwright Core and Chrome are available.
 
 ## Video plan
 

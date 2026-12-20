@@ -1,166 +1,141 @@
-import { automate, chord, clip, drumTrack, emptySong, fx, line, place, steps, synthTrack, T, type Song } from "./build.ts";
-import type { Note } from "../core/project.ts";
+import { automate, chord, clip, drumTrack, emptySong, fx, line, place, repeat, steps, synthTrack, T, type Song } from "./build.ts";
 
-// "Night Drive": progressive techno, 128 BPM, F minor (Camelot 4A), 112 bars.
-// Intro 1-16, bass 17-32, acid 33-48, breakdown 49-56, build 57-64, drop 65-96, DJ outro 97-112.
-
-const S = { intro: 0, bass: 1, acid: 2, breakdown: 3, build: 4, drop: 5, drop2: 6, outro: 7 };
-
-// Fm, Db, Ab, Eb, two bars each.
-const PROG: [number, number[]][] = [[41, [53, 56, 60]], [37, [53, 56, 61]], [44, [51, 56, 60]], [39, [51, 55, 58]]];
-
-const ACID_A = "41! 41 53 41 . 44 41 51! 41 41 48 - 53! 41 44 46";
-const ACID_B = "41! 41 53 41 . 44 41 51! 41 . 56! 53 51 48 46 44";
+// A short F minor question. The last two notes fall away on the first pass.
+const call = ". 60! - . . . 65 63 . . . 60 . 56 - .";
+const answer = ". . 53! . . 56 . . 60! - . . . 58 56 .";
+const turn = ". . 53! . . 56 . 60 . 63! - . 60 . 56 .";
+const bass = [
+  ". . 41! - . 41 41 . . . 41 - . . 44 .",
+  ". . 41! - . . 41 . . 41 41 . . 48 39 .",
+  ". . 41! - . 41 41 . . . 41 - . . 44 .",
+  ". . 41! . . . 41 . . 44 41 . . . 39 .",
+].join(" ");
+const harmony = [[53, 56, 60], [51, 55, 58], [49, 53, 56], [51, 55, 58]];
 
 export const nightDrive: Song = {
-  id: "night-drive",
-  name: "Night Drive",
-  about: "Progressive techno in F minor at 128 BPM. Builds for 64 bars, then drops hard.",
-  start: () => emptySong("Night Drive", 128, ["Intro", "Bass", "Acid", "Breakdown", "Build", "Drop", "Drop 2", "Outro"]),
+  id: "night-drive", name: "Night Drive",
+  about: "Dry, swinging tech house in F minor. A low pluck answers the bass and returns an octave higher.",
+  start: () => emptySong("Night Drive", 128, ["Pulse", "Pocket", "Call", "Hush", "Lift", "Drop", "Answer", "Exit"]),
   steps: [
     {
-      title: "Set the tempo",
-      say: "New project at 128 BPM in F minor. Eight scenes, one for each part of the track.",
-      view: "session",
-      apply() { /* the empty project is the first step */ },
+      title: "Find the pocket", say: "The kick stays straight. The quieter sixteenths sit just behind it.",
+      view: "session", apply(p) { p.swing = 0.23; p.arrangeLen = 128; },
     },
     {
-      title: "Four on the floor",
-      say: "A drum track with the 909 style kick from our own sound pack. One hit on every beat.",
-      view: "session", detail: "clip", track: "Kick", clip: "Kick",
+      title: "Short kick", say: "Hear the low pulse and the space before the bass comes in.",
+      view: "session", track: "Kick", clip: "Pocket",
       apply(p) {
-        const k = drumTrack(p, "Kick", 8, { bd: "kick-909", perc: { sample: "kick-dist", level: 0.5 } }, -3);
-        clip(k, S.intro, "Kick", 4, steps("bd", "x...x...x...x...", 0.95));
-        clip(k, S.drop, "Kick hard", 4, [...steps("bd", "x...x...x...x...", 1), ...steps("perc", "x...x...x...x...", 0.85)]);
-        fx(k, "eq", { low: 2, mid: -3, high: 0, midFreq: 300, lowCut: 30, highCut: 16000 });
+        const k = drumTrack(p, "Kick", 8, { bd: "kick-floor-f" }, -4.3);
+        clip(k, 0, "Pocket", 4, steps("bd", "x...x...x...x...", 0.97));
       },
     },
     {
-      title: "Hats and claps",
-      say: "Closed hats on every 16th with accents, an open hat on the off beat, and a clap on 2 and 4.",
-      view: "session", detail: "clip", track: "Drums", clip: "Groove",
+      title: "Shuffle the edges", say: "A quiet tick leans into a soft brush. The clap sits on two and four.",
+      view: "session", track: "Drums", clip: "Skip",
       apply(p) {
-        const d = drumTrack(p, "Drums", 40, { hh: "hat-closed", oh: "hat-open", cp: "clap-wide", sd: "snare-tight", sh: "shaker", rd: "ride", rim: "rim" }, -9);
-        clip(d, S.intro, "Hats", 4, [...steps("oh", "..x...x...x...x.", 0.6)]);
-        clip(d, S.bass, "Groove", 4, [...steps("hh", "x.x.x.x.x.x.x.x.", 0.35), ...steps("oh", "..x...x...x...x.", 0.6), ...steps("cp", "....x.......x...", 0.85)]);
-        clip(d, S.acid, "Groove+", 4, [...steps("hh", "xxXxxxXxxxXxxxXx", 0.32), ...steps("oh", "..x...x...x...x.", 0.6), ...steps("cp", "....x.......x...", 0.85), ...steps("sh", ".xx..xx..xx..xx.", 0.3)]);
-        clip(d, S.drop, "Peak", 4, [...steps("hh", "xxXxxxXxxxXxxxXx", 0.35), ...steps("oh", "..x...x...x...x.", 0.65), ...steps("cp", "....x.......x...", 0.9), ...steps("rd", "x...x...x...x...", 0.3), ...steps("rim", "...x.....x....x.", 0.4)]);
-        fx(d, "comp", { threshold: -18, ratio: 3, attack: 0.003, release: 0.1, makeup: 2 });
+        const d = drumTrack(p, "Drums", 36, { hh: { sample: "hat-tight", level: 0.48 }, oh: { sample: "brush", tune: -2, level: 0.58 }, cp: { sample: "clap-dry", tune: -2, level: 0.52 }, rim: { sample: "rim", tune: -7 }, sh: { sample: "brush", tune: 3, level: 0.41 } }, -8);
+        const back = steps("cp", "....x.......x...", 0.7).map(n => ({ ...n, t: n.t + 0.009 }));
+        const ticks = [...steps("hh", "x..x.....x.....x", 0.22), ...steps("oh", "..x...x...x...x.", 0.47)];
+        const groove = [...ticks, ...back, ...steps("rim", ".......x......x.", 0.28)];
+        clip(d, 0, "Tick", 4, ticks);
+        clip(d, 1, "Skip", 8, [...repeat(groove, 4, 2), ...steps("hh", ".....x.......xx.", 0.23, 4)]);
+        clip(d, 5, "Push", 8, [...repeat(groove, 4, 2), ...steps("sh", ".x.....x...x.... .x.....x.....x.x", 0.28)]);
+        fx(d, "eq", { lowCut: 165, low: 0, mid: -1.5, midFreq: 3500, high: -2, highCut: 12700 });
+        fx(d, "reverb", { size: 0.38, damp: 5300, mix: 0.085 });
       },
     },
     {
-      title: "Rolling bass",
-      say: "A saw bass on the three 16ths between kicks, so kick and bass never collide. The second oscillator adds an octave below.",
+      title: "Roll around the kick", say: "The deep note lands between kicks. Short pickups pull it forward.",
       view: "session", detail: "device", track: "Bass",
       apply(p) {
-        const b = synthTrack(p, "Bass", 200, { wave1: "sawtooth", wave2: "square", mix: 0.45, octave2: -1, cutoff: 420, res: 6, fenv: 1600, fa: 0.002, fd: 0.11, fs: 0.05, d: 0.14, s: 0.35, r: 0.06, mono: true, gain: 0.8, keytrack: 0 }, -9);
-        const beat = (pitch: number): Note[] => [1, 2, 3].map((i) => ({ t: i / 4, d: 0.2, p: pitch, v: i === 2 ? 0.85 : 0.7 }));
-        const roll = (ps: number[]) => ps.flatMap((pitch, i) => beat(pitch).map((n) => ({ ...n, t: n.t + i })));
-        clip(b, S.bass, "Roll", 16, [...roll([41, 41, 41, 41]), ...roll([41, 41, 41, 41]).map((n) => ({ ...n, t: n.t + 4 })), ...roll([41, 41, 41, 41]).map((n) => ({ ...n, t: n.t + 8 })), ...roll([41, 41, 44, 39]).map((n) => ({ ...n, t: n.t + 12 }))]);
-        fx(b, "drive", { amount: 0.25, tone: 3000, mix: 0.6 });
+        const b = synthTrack(p, "Bass", 213, { wave1: "triangle", wave2: "sawtooth", mix: 0.57, detune: 0, sub: 0.29, mono: true, cutoff: 195, res: 0.7, fenv: 490, fd: 0.085, fs: 0, a: 0.006, d: 0.16, s: 0.9, r: 0.021, gain: 1, keytrack: 0 }, -1.4);
+        clip(b, 1, "Low roll", 16, line(bass, 0.77, 0.66));
+        clip(b, 5, "Turnaround", 16, line(bass.replace("48 39", "51 48").replace(/39 \.$/, "36! ."), 0.86, 0.74));
       },
     },
     {
-      title: "Acid line",
-      say: "A mono saw with high resonance and glide, the classic acid sound. Accents hit harder and open the filter more.",
-      view: "session", detail: "clip", track: "Acid", clip: "Acid",
+      title: "Ask and answer", say: "Follow the pluck up to F, then listen for the lower reply.",
+      view: "session", detail: "clip", track: "Acid", clip: "Question",
       apply(p) {
-        const a = synthTrack(p, "Acid", 120, { wave1: "sawtooth", wave2: "square", mix: 0.08, cutoff: 300, res: 17, fenv: 2600, fa: 0.002, fd: 0.16, fs: 0, d: 0.2, s: 0.55, r: 0.05, mono: true, glide: 0.045, gain: 0.55, keytrack: 0.2 }, -10);
-        clip(a, S.acid, "Acid", 8, [...line(ACID_A, 0.6), ...line(ACID_B, 0.6).map((n) => ({ ...n, t: n.t + 4 }))]);
-        fx(a, "drive", { amount: 0.45, tone: 5000, mix: 0.5 });
-        fx(a, "delay", { time: 0.75, feedback: 0.3, mix: 0.16, pingpong: 1 });
+        const a = synthTrack(p, "Acid", 133, { wave1: "sawtooth", wave2: "square", mix: 0.19, detune: -3, cutoff: 535, res: 5.4, fenv: 1830, fd: 0.128, fs: 0.03, a: 0.006, d: 0.17, s: 0.21, r: 0.091, mono: true, glide: 0.018, gain: 0.81 }, -9.2);
+        clip(a, 2, "Question", 16, line([call, answer, call, turn].join(" "), 0.74, 0.71));
+        clip(a, 3, "Fragment", 8, line(call, 0.69));
+        clip(a, 5, "Return", 16, line([call.replace(". 60!", "60! -"), turn, call, ". 53! . 56 . . 60 . 63! - 65 . 63 . 60 ."].join(" "), 0.79, 0.77));
+        a.pan = -0.15;
+        fx(a, "delay", { time: 0.75, feedback: 0.22, mix: 0.135, pingpong: 1 });
       },
     },
     {
-      title: "Breakdown chords",
-      say: "A wide pad playing F minor, D flat, A flat and E flat, two bars each, sent into the reverb.",
-      view: "session", detail: "clip", track: "Pad", clip: "Chords",
+      title: "Change the light", say: "The same short phrase feels different over four lower chords.",
+      view: "session", track: "Pad", clip: "Chords",
       apply(p) {
-        const pad = synthTrack(p, "Pad", 280, { wave1: "sawtooth", wave2: "triangle", mix: 0.45, unison: 5, spread: 22, a: 1.2, d: 1, s: 0.85, r: 2.5, cutoff: 1600, res: 1, fenv: 300, lfoRate: 0.25, lfoCutoff: 0.2, gain: 0.5 }, -12);
-        clip(pad, S.breakdown, "Chords", 32, PROG.flatMap(([root, tri], i) => [...chord(i * 8, 7.8, tri, 0.55), { t: i * 8, d: 7.8, p: root, v: 0.45 }]));
-        pad.sendA = 0.45;
-        fx(pad, "eq", { low: -6, mid: 0, high: 2, midFreq: 1000, lowCut: 120, highCut: 14000 });
+        const pad = synthTrack(p, "Pad", 263, { wave1: "sawtooth", wave2: "triangle", mix: 0.53, detune: 8, unison: 2, spread: 10, a: 0.24, d: 0.9, s: 0.63, r: 0.64, cutoff: 890, res: 1.3, fenv: 420, gain: 0.56 }, -13);
+        clip(pad, 3, "Chords", 32, harmony.flatMap((tri, i) => chord(8 * i, 6.75, tri, 0.68)));
+        pad.sendA = 0.21;
       },
     },
     {
-      title: "Drop stabs and hook",
-      say: "Chord stabs that follow the same progression, plus a lead hook for the second half of the drop.",
-      view: "session", detail: "clip", track: "Stab", clip: "Stabs",
+      title: "Answer in the gaps", say: "Low hand drums move left. The high answer comes from the right.",
+      view: "session", track: "Stab", clip: "Hands",
       apply(p) {
-        const st = synthTrack(p, "Stab", 330, { wave1: "sawtooth", wave2: "sawtooth", mix: 0.5, unison: 3, spread: 16, cutoff: 1100, res: 4, fenv: 4200, fd: 0.13, fs: 0, d: 0.22, s: 0, r: 0.18, gain: 0.5 }, -11);
-        const rhythm = [0.75, 1.5, 2.5, 3.25];
-        clip(st, S.drop, "Stabs", 32, PROG.flatMap(([, tri], i) => [0, 4].flatMap((o) => rhythm.flatMap((r) => chord(i * 8 + o + r, 0.25, [...tri, tri[0] + 12], 0.75)))));
-        st.sendB = 0.25; st.sendA = 0.15;
-        const lead = synthTrack(p, "Hook", 50, { wave1: "sawtooth", wave2: "sawtooth", octave2: 1, mix: 0.35, fm: 0.12, cutoff: 3200, res: 3, fenv: 2500, fd: 0.25, s: 0.6, mono: true, glide: 0.04, gain: 0.45, lfoRate: 5.5, lfoPitch: 0.05 }, -13);
-        const hook = "72 - - 70 68 - 67 - 68 - - 65 - - . . 72 - - 75 72 - 70 - 68 - - 67 - - 65 .";
-        clip(lead, S.drop2, "Hook", 8, line(hook, 0.8, 0.95));
-        lead.sendB = 0.3; lead.sendA = 0.2;
+        const st = drumTrack(p, "Stab", 320, { lt: { sample: "palm", tune: -5, level: 0.72 }, mt: "palm", perc: { sample: "palm", tune: 5 } }, -11);
+        clip(st, 1, "Hands", 8, [...steps("lt", "...x......x..x.. ...x.... .x....x.", 0.61), ...steps("mt", ".....x.........x .......x...x....", 0.46), ...steps("perc", ".............x..", 0.25, 4)]);
+        st.pan = -0.35;
+        fx(st, "reverb", { size: 0.42, mix: 0.12, damp: 4100 });
+        const hook = synthTrack(p, "Hook", 50, { wave1: "triangle", wave2: "sawtooth", mix: 0.54, detune: -4, a: 0.016, d: 0.16, s: 0.39, r: 0.076, cutoff: 1950, fenv: 600, res: 1, gain: 0.78 }, -8.4);
+        clip(hook, 6, "High reply", 16, [...line(". 72! - . . . 77 75 . . . . . . . .", 0.67),
+          ...line(". . . . . . . . . . 72! - . 70 68 .", 0.64).map(n => ({ ...n, t: n.t + 4 })),
+          ...line(". . . . . . . . 75! - 77 . 75 . 72 .", 0.69).map(n => ({ ...n, t: n.t + 12 }))]);
+        hook.pan = 0.31; hook.sendB = 0.09;
       },
     },
     {
-      title: "Build: snare roll and riser",
-      say: "A snare roll that speeds up from quarters to 32nds, a noise sweep and a riser, all landing on bar 65.",
-      view: "session", detail: "clip", track: "Roll", clip: "Roll",
+      title: "Leave a breath", say: "The snare gets closer, then the pluck leads the return.",
+      view: "session", track: "Roll", clip: "Climb",
       apply(p) {
-        const r = drumTrack(p, "Roll", 0, { sd: "snare-tight", cr: "crash", fx: "riser", perc: "impact", tb: "downlifter" }, -10);
-        const roll: Note[] = [];
-        const add = (fromBeat: number, toBeat: number, step: number) => {
-          for (let b = fromBeat; b < toBeat - 1e-6; b += step) roll.push({ t: b, d: 0.1, p: 37, v: 0.35 + 0.6 * (b / 31) });
-        };
-        add(0, 16, 1); add(16, 24, 0.5); add(24, 28, 0.25); add(28, 31, 0.125);
-        clip(r, S.build, "Roll", 32, roll);
-        clip(r, S.drop, "Crash", 4, [{ t: 0, d: 1, p: 46, v: 0.8 }, { t: 0, d: 1, p: 50, v: 0.9 }]);
-        clip(r, S.breakdown, "Down", 4, [{ t: 0, d: 1, p: 49, v: 0.8 }]);
-        clip(r, S.drop2, "Riser", 12, [{ t: 12 - (4 * 128) / 60 - 0.05, d: 1, p: 51, v: 0.9 }]);
-        r.sendA = 0.2;
-        const sw = synthTrack(p, "Sweep", 0, { wave1: "sine", mix: 0, noise: 1, filter: "highpass", cutoff: 500, res: 1, fenv: 0, a: 0.01, s: 1, r: 0.3, gain: 0.6, keytrack: 0 }, -19);
-        clip(sw, S.build, "Noise", 32, [{ t: 0, d: 31, p: 24, v: 0.9 }]);
-        sw.sendA = 0.3;
+        const r = drumTrack(p, "Roll", 5, { sd: { sample: "snare-tight", tune: -4, level: 0.68 }, fx: "riser" }, -11.5);
+        clip(r, 4, "Climb", 32, [...Array.from({ length: 16 }, (_, i) => ({ t: 16 + i * 0.75, p: 37, v: 0.16 + i * 0.021, d: 0.1 })), ...steps("sd", "x.x.xx.xxxx.....", 0.38, 28), { t: 22.4, p: 51, v: 0.21, d: 1 }]);
+        const sw = synthTrack(p, "Sweep", 188, { wave1: "sine", mix: 0, noise: 0.93, filter: "highpass", cutoff: 3000, res: 1, fenv: 0, a: 0.8, s: 0.75, r: 0.16, gain: 0.43 }, -19);
+        clip(sw, 4, "Air", 32, [{ t: 23, d: 7.65, p: 36, v: 0.6 }]);
       },
     },
     {
-      title: "Arrange the track",
-      say: "Lay the clips out on the timeline: intro, bass, acid, breakdown, build, drop and a DJ friendly outro. 112 bars.",
+      title: "Strip it back", say: "Eight bars without the low end set up the return at bar 65.",
       view: "arrange",
       apply(p) {
-        const k = T(p, "Kick"), d = T(p, "Drums"), b = T(p, "Bass"), a = T(p, "Acid"), pad = T(p, "Pad"), st = T(p, "Stab"), hk = T(p, "Hook"), r = T(p, "Roll"), sw = T(p, "Sweep");
-        place(k, "Kick", 1, 49); place(k, "Kick", 61, 64.75); place(k, "Kick hard", 65, 97); place(k, "Kick", 97, 113);
-        place(d, "Hats", 9, 17); place(d, "Groove", 17, 33); place(d, "Groove+", 33, 49); place(d, "Hats", 57, 64.75); place(d, "Peak", 65, 97); place(d, "Groove", 97, 105); place(d, "Hats", 105, 113);
-        place(b, "Roll", 17, 49); place(b, "Roll", 65, 105);
-        place(a, "Acid", 33, 64); place(a, "Acid", 65, 97);
-        place(pad, "Chords", 49, 65); place(pad, "Chords", 81, 97);
-        place(st, "Stabs", 65, 97);
-        place(hk, "Hook", 81, 97);
-        place(r, "Down", 49, 50); place(r, "Roll", 57, 65); place(r, "Riser", 62, 65); place(r, "Crash", 65, 66); place(r, "Crash", 81, 82); place(r, "Crash", 33, 34); place(r, "Crash", 97, 98);
-        place(sw, "Noise", 57, 65);
-        p.arrangeLen = 112;
+        const k = T(p, "Kick"), d = T(p, "Drums"), a = T(p, "Acid"), b = T(p, "Bass");
+        place(k, "Pocket", 1, 57); place(k, "Pocket", 65, 129);
+        place(d, "Tick", 1, 9); place(d, "Skip", 9, 57); place(d, "Tick", 61, 64.5);
+        place(d, "Push", 65, 89); place(d, "Skip", 89, 113); place(d, "Tick", 113, 129);
+        place(b, "Low roll", 33, 57); place(b, "Turnaround", 65, 81); place(b, "Low roll", 81, 97);
+        place(a, "Fragment", 37, 41); place(a, "Question", 41, 57); place(a, "Fragment", 57, 64);
+        place(a, "Return", 65, 81); place(a, "Question", 81, 89); place(a, "Fragment", 89, 97);
+        const pad = T(p, "Pad"), hands = T(p, "Stab"), lead = T(p, "Hook"), r = T(p, "Roll");
+        place(pad, "Chords", 49, 65); place(pad, "Chords", 81, 89);
+        place(hands, "Hands", 17, 57); place(hands, "Hands", 65, 113);
+        place(lead, "High reply", 65, 73); place(lead, "High reply", 77, 89);
+        place(r, "Climb", 57, 65); place(T(p, "Sweep"), "Air", 57, 65);
       },
     },
     {
-      title: "Automate the build",
-      say: "Automation does the storytelling: the bass and acid filters open over 16 bars, the kick comes back filtered and the noise sweeps up.",
+      title: "Open the filter", say: "The answer gets brighter as the bass drops away.",
       view: "arrange", track: "Acid",
       apply(p) {
-        automate(T(p, "Bass"), "cutoff", [[17, 220], [33, 520], [49, 520], [65, 700], [97, 700], [105, 300]]);
-        automate(T(p, "Acid"), "cutoff", [[33, 160], [45, 650], [49, 400], [57, 220], [64, 900], [65, 450], [81, 1400], [97, 1800]]);
-        automate(T(p, "Acid"), "res", [[33, 14], [57, 14], [64, 22], [65, 16], [97, 20]]);
-        automate(T(p, "Acid"), "sendA", [[48, 0], [49, 0.45], [64, 0.45], [65, 0.05]]);
-        automate(T(p, "Kick"), "filter", [[60.9, 0], [61, -0.62], [64.9, -0.1], [65, 0]]);
-        automate(T(p, "Pad"), "filter", [[49, -0.35], [57, 0], [64.9, 0.55], [65, 0]]);
-        automate(T(p, "Sweep"), "filter", [[57, -0.7], [64.75, 0.75]]);
-        automate(T(p, "Sweep"), "vol", [[57, -30], [64.5, 0], [64.75, -60]]);
-        automate(T(p, "Drums"), "filter", [[57, 0], [64.75, 0.45], [65, 0]]);
-        automate(T(p, "Bass"), "filter", [[97, 0], [104.9, -0.55]]);
-        automate(T(p, "Acid"), "vol", [[33, -14], [37, 0]]);
+        automate(T(p, "Acid"), "cutoff", [[37, 185], [49, 410], [57, 810], [59, 260], [64, 1680], [65, 960], [72, 545], [81, 1240], [96, 214]]);
+        automate(T(p, "Acid"), "sendB", [[53, 0], [57, 0.13], [63, 0.32], [64.75, 0], [81, 0.08], [96, 0.27]]);
+        automate(T(p, "Drums"), "pan", [[65, -0.08], [67, 0.09], [69, -0.08], [71, 0.09], [73, 0]]);
+        automate(T(p, "Drums"), "filter", [[1, -0.24], [17, -0.05], [49, 0], [57, -0.24], [64, -0.03], [65, 0], [113, -0.08], [128, -0.28]]);
+        automate(T(p, "Roll"), "filter", [[57, -0.23], [62, -0.17], [64.6, -0.05], [65, 0]]);
+        automate(T(p, "Hook"), "pan", [[65, 0.23], [68, 0.39], [73, 0.18], [81, 0.34]]);
+        automate(T(p, "Pad"), "vol", [[49, -9], [57, 0], [63, 2], [64.75, -60], [80, -12], [81, -6]]);
+        automate(T(p, "Bass"), "cutoff", [[33, 120], [56, 280], [65, 315], [81, 200], [97, 135]]);
+        automate(T(p, "Kick"), "vol", [[1, -3], [17, 0], [113, 0], [129, -4]]);
       },
     },
     {
-      title: "Mix and master bus",
-      say: "Set levels, a little glue compression and a -1 dB ceiling on the master. Then render and master to club loudness.",
+      title: "Keep the punch", say: "Use a light master compressor so the kick still has room to move.",
       view: "master",
-      apply(p) {
-        p.master = { vol: 0, glue: 0.35, ceiling: -1, eqLow: 1, eqHigh: 1.5 };
-      },
+      apply(p) { p.master = { vol: -1, glue: 0.17, ceiling: -1.2, eqLow: 0, eqHigh: 0 }; },
     },
   ],
 };

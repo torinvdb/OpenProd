@@ -158,3 +158,7 @@ docs           the user guide (published at /docs/), design notes, media
 ## License
 
 MIT. OpenProd was written from scratch. It studies ideas from openDAW, Surge, Strudel, TidalCycles, Mixxx and Matchering, which are GPL or AGPL licensed, but contains none of their code. See [docs/design.md](docs/design.md#prior-art).
+
+## Rebuild the trailer
+
+The [Satin handoff](scripts/promo/satin/README.md) covers the editable Night Glass score, procedural turntable, local app capture, short proof and full 48-second review render.

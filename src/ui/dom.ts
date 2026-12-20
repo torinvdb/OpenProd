@@ -26,7 +26,7 @@ function append(el: Node, children: Child[]) {
 
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
 
-export type IconName = "play" | "stop" | "rec" | "loop" | "metro" | "plus" | "x" | "gear" | "up" | "down" | "right" | "power" | "save" | "folder" | "sync" | "headphones" | "side" | "palette" | "sliders" | "undo" | "redo" | "midi" | "piano" | "wave";
+export type IconName = "play" | "stop" | "rec" | "loop" | "metro" | "plus" | "x" | "gear" | "up" | "down" | "right" | "power" | "save" | "folder" | "sync" | "headphones" | "side" | "palette" | "sliders" | "undo" | "redo" | "midi" | "piano" | "wave" | "sequence" | "soundwave" | "synth" | "harp" | "drums" | "sample" | "eq" | "comp" | "drive" | "filter" | "delay" | "reverb" | "chorus" | "crusher";
 export function icon(name: IconName) {
   const paths: Record<string, string> = {
     play: "M7 5v14l12-7z", stop: "M6 6h12v12H6z", rec: "M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12z",
@@ -35,6 +35,20 @@ export function icon(name: IconName) {
     up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", right: "M9 6l6 6-6 6",
     side: "M4 5h16v14H4zM9 5v14", palette: "M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.3 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5zM7.5 11.5h.01M10 7.5h.01M15 7.5h.01",
     sliders: "M6 4v16M12 4v16M18 4v16M4 15h4M10 8h4M16 13h4", undo: "M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3", redo: "M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3",
+    synth: "M2 18V6h6v12h7V6h7v12",
+    harp: "M4 3c7 6 9-2 16 1L7 21H4zM8 6v12M12 6v7M16 5v3M3 21h8",
+    drums: "M3 10q9-5 18 0v8q-9 5-18 0zM3 10q9 5 18 0M7 12v7m10-7v7M5 2l6 6m8-6-6 6",
+    sample: "M4 3h11l5 5v13H4zM14 3v6h6M7 14h2l2-3 2 6 2-3h2",
+    eq: "M4 3v5m0 5v8M12 3v10m0 5v3M20 3v3m0 5v10M2 8h4v5H2zM10 13h4v5h-4zM18 6h4v5h-4z",
+    comp: "M3 3l6 5h6l6-5M3 21l6-5h6l6 5M4 12h16",
+    drive: "M2 18h5c4 0 6-12 10-12h5M4 4v4M2 6h4M18 18h4",
+    filter: "M2 6h8q4 0 6 6l3 7h3M3 19h1m4 0h1m4 0h1",
+    delay: "M3 3v18M9 6v12M15 8v8M21 10v4",
+    reverb: "M3 9v6m4-8q4 5 0 10m5-13q7 8 0 16m5-18q9 10 0 20",
+    chorus: "M2 8q5-9 10 0t10 0M2 16q5-9 10 0t10 0",
+    crusher: "M2 18h5v-4h5V9h5V4h5M15 20h5v-5h-5z",
+    soundwave: "M2 11v2M5.3 8v8M8.6 3v18M12 7v10M15.4 5v14M18.7 9v6M22 11v2",
+    sequence: "M3 4v16M7 5h7v2H7zM11 11h10v2H11zM6 17h4v2H6zM15 17h4v2h-4z",
     wave: "M2 12h2l2-6 3 12 3-15 3 18 3-12 2 3h2",
     piano: "M3 5h18v14H3zM8 5v14M13 5v14M18 5v14M6.5 5v8M10.5 5v8M15.5 5v8",
     midi: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM8 12h.01M10 9h.01M14 9h.01M16 12h.01M12 8h.01", power: "M12 3v8M6.3 7a8 8 0 1 0 11.4 0",
@@ -45,6 +59,8 @@ export function icon(name: IconName) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("class", "ic");
+  svg.setAttribute("aria-hidden", "true");
+  svg.dataset.icon = name;
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
   p.setAttribute("d", paths[name]);
   if (name === "play" || name === "stop" || name === "rec") p.setAttribute("fill", "currentColor");

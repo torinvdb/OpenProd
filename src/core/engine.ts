@@ -1,7 +1,7 @@
 import { filterFreqs, laneOf, valueAt } from "./automation.ts";
-import { createFx, type FxNode } from "./fx.ts";
+import { FX_DEFAULTS, createFx, type FxNode } from "./fx.ts";
 import { Drums, HELD, Sampler, Synth, type Instrument as Inst, type Trigger } from "./instruments.ts";
-import type { Clip, Project, Track } from "./project.ts";
+import { groupIds, type GroupId, type Clip, type Project, type Track } from "./project.ts";
 import { dbToGain, parseNote } from "./util.ts";
 import type { Pattern, Value } from "../pattern/pattern.ts";
 
@@ -22,7 +22,7 @@ export type Channel = {
 
 export type MidiNoteOut = (port: string, channel: number, pitch: number, vel: number, time: number, dur: number) => void;
 
-type SlotState = { playing: number | null; queued: number | null; startBeat: number };
+type SlotState = { playing: number | null; queued: number | null; enterAt?: number; startBeat: number };
 
 const LOOKAHEAD = 0.12; // seconds scheduled ahead
 const TICK_MS = 25;
@@ -31,6 +31,38 @@ const TICK_MS = 25;
 export class Engine {
   ctx: BaseAudioContext;
   project!: Project;
+  groups = new Map<GroupId, { input: GainNode; fader: GainNode; meter: AnalyserNode; sends: GainNode[]; fx?: FxNode }>();
+  private buildGroups() {
+    for (const g of this.groups.values()) {
+      g.input.disconnect();
+      g.fx?.dispose();
+      g.fader.disconnect();
+      for (const send of g.sends) send.disconnect();
+    }
+    this.groups.clear();
+    const ctx = this.ctx;
+    for (const id of groupIds) {
+      const settings = this.project.groups?.[id];
+      if (!settings || !this.project.tracks.some(t => t.group === id)) continue;
+      const input = ctx.createGain(), fader = ctx.createGain(), meter = ctx.createAnalyser();
+      meter.fftSize = 512;
+      const preset = settings.insert;
+      const fx = preset === "Off" ? undefined : createFx(ctx, preset === "Warm"
+        ? { id, type: "drive", on: true, p: { ...FX_DEFAULTS.drive, amount: 0.09, mix: 0.26 } }
+        : { id, type: "eq", on: true, p: { ...FX_DEFAULTS.eq, midFreq: 1500, mid: preset === "Bright" ? 4 : -4, high: preset === "Bright" ? 3 : -5 } }, this.bpm);
+      if (fx) input.connect(fx.input);
+      (fx?.output ?? input).connect(fader).connect(meter);
+      fader.connect(this.master.input);
+      // Track sends retain their individual automation, with a shared group trim.
+      const sends = [this.returnA, this.returnB].map(ret => {
+        const gain = ctx.createGain();
+        gain.connect(ret.input);
+        return gain;
+      });
+      this.groups.set(id, { input, fader, meter, sends, fx });
+    }
+  }
+
   channels = new Map<string, Channel>();
   master: { input: GainNode; low: BiquadFilterNode; high: BiquadFilterNode; glue: DynamicsCompressorNode; limiter: DynamicsCompressorNode; out: GainNode; meter: AnalyserNode; meterL: AnalyserNode; meterR: AnalyserNode };
   returnA: { input: GainNode; fx: FxNode };
@@ -90,10 +122,33 @@ export class Engine {
 
   // Rebuild the graph for a project. Cheap enough to call when tracks or effects change.
   load(project: Project) {
+    if (this.project !== project) {
+      this.slots.clear();
+      this.startBeat = 0;
+    }
     this.project = project;
     for (const ch of this.channels.values()) this.disposeChannel(ch);
     this.channels.clear();
+    this.buildGroups();
     for (const t of project.tracks) this.channels.set(t.id, this.buildChannel(t));
+    this.applyMix(true);
+  }
+
+  // A guide step appends channels. Existing voices and return effects keep ringing.
+  addLayer(tracks: Track[], preferred?: string) {
+    const phrase = 8 * 4; // Both guided songs use 4/4.
+    let at = Math.max(1, Math.ceil(this.scheduledTo / phrase)) * phrase;
+    for (const slot of this.slots.values()) {
+      if (slot.enterAt !== undefined) at = Math.max(at, slot.enterAt + phrase);
+    }
+    for (const track of tracks) {
+      this.channels.set(track.id, this.buildChannel(track));
+      let scene = track.slots.findIndex(c => c && c.name === preferred);
+      if (scene < 0) scene = track.slots.findIndex(Boolean);
+      if (scene < 0) continue;
+      this.launch(track.id, scene);
+      if (this.playing) this.slot(track.id).enterAt = at;
+    }
     this.applyMix();
   }
 
@@ -114,9 +169,10 @@ export class Engine {
     let node: AudioNode = input;
     for (const f of fx) { node.connect(f.input); node = f.output; }
     node.connect(lp).connect(hp).connect(pan).connect(auto).connect(fader).connect(meter);
-    fader.connect(this.master.input);
-    fader.connect(sendA).connect(this.returnA.input);
-    fader.connect(sendB).connect(this.returnB.input);
+    const group = track.group && this.groups.get(track.group);
+    fader.connect(group?.input ?? this.master.input);
+    fader.connect(sendA).connect(group?.sends[0] ?? this.returnA.input);
+    fader.connect(sendB).connect(group?.sends[1] ?? this.returnB.input);
     const ins = track.instrument;
     const inst = ins.type === "synth" ? new Synth(ctx, input, ins.params)
       : ins.type === "drums" ? new Drums(ctx, input, ins.params)
@@ -132,7 +188,7 @@ export class Engine {
     if (old) {
       // Keep loaded samples on the instrument.
       if (old.inst instanceof Drums && ch.inst instanceof Drums) ch.inst.samples = old.inst.samples;
-      if (old.inst instanceof Sampler && ch.inst instanceof Sampler) ch.inst.buffer = old.inst.buffer;
+      if (old.inst instanceof Sampler && ch.inst instanceof Sampler) { ch.inst.buffer = old.inst.buffer; ch.inst.zones = old.inst.zones; }
       this.disposeChannel(old);
     }
     this.channels.set(track.id, ch);
@@ -154,14 +210,27 @@ export class Engine {
     live.forEach((f, i) => ch.fx[i].set(f.p, this.project.bpm));
   }
 
-  applyMix() {
+  applyMix(initial = false) {
     const p = this.project;
-    const anySolo = p.tracks.some((t) => t.solo);
+    const anySolo = p.tracks.some(t => t.solo) || [...this.groups.keys()].some(id => p.groups?.[id]?.solo);
+    for (const [id, g] of this.groups) {
+      const bus = p.groups![id]!;
+      const level = bus.mute ? 0 : dbToGain(bus.vol);
+      for (const node of [g.fader, ...g.sends]) {
+        if (initial) node.gain.value = level;
+        node.gain.setTargetAtTime(level, this.ctx.currentTime, 0.01);
+      }
+    }
     const now = this.ctx.currentTime;
     for (const t of p.tracks) {
       const ch = this.channels.get(t.id);
       if (!ch) continue;
-      const audible = !t.mute && (!anySolo || t.solo);
+      const audible = !t.mute && (!anySolo || t.solo || !!(t.group && p.groups?.[t.group]?.solo));
+      if (this.groups.size && initial) {
+        ch.fader.gain.value = audible ? dbToGain(t.vol) : 0;
+        ch.sendA.gain.value = t.sendA;
+        ch.sendB.gain.value = t.sendB;
+      }
       const driven = (k: "pan" | "sendA" | "sendB") => this.automating && !!laneOf(t.auto, k);
       ch.fader.gain.setTargetAtTime(audible ? dbToGain(t.vol) : 0, now, 0.01);
       if (!driven("pan")) ch.pan.pan.setTargetAtTime(t.pan, now, 0.01);
@@ -202,7 +271,12 @@ export class Engine {
     this.clockScheduled = fromBeat;
     this.anchored.clear();
     for (const s of this.slots.values()) {
-      if (s.queued !== null) { s.playing = s.queued; s.queued = null; s.startBeat = Math.floor(fromBeat / 4) * 4; }
+      if (s.queued !== null) {
+        s.playing = s.queued === -1 ? null : s.queued;
+        s.queued = null;
+        s.enterAt = undefined;
+      }
+      if (this.mode === "session") s.startBeat = Math.floor(fromBeat / 4) * 4;
     }
     this.startTimer();
   }
@@ -213,7 +287,15 @@ export class Engine {
     this.playing = false;
     this.stopTimer();
     const now = this.ctx.currentTime;
-    for (const ch of this.channels.values()) ch.inst?.stopAll(now);
+    for (const ch of this.channels.values()) {
+      ch.inst?.stopAll(now);
+      // Preserve the level of an in-progress layer fade while voices release.
+      const gain = ch.input.gain;
+      const level = gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(level, now);
+      gain.setTargetAtTime(1, now, 0.015);
+    }
     this.resetAutomation();
   }
 
@@ -263,6 +345,7 @@ export class Engine {
 
   launch(trackId: string, scene: number | null) {
     const s = this.slot(trackId);
+    s.enterAt = undefined;
     if (!this.playing) { s.playing = scene; s.queued = null; s.startBeat = 0; return; }
     s.queued = scene === null ? -1 : scene;
   }
@@ -288,8 +371,15 @@ export class Engine {
     // Quantized clip launches happen on bar lines.
     const nextBar = Math.ceil(from / 4 - 1e-9) * 4;
     if (nextBar < to) {
-      for (const s of this.slots.values()) {
+      for (const [id, s] of this.slots) {
         if (s.queued !== null) {
+          if (s.enterAt !== undefined) {
+            if (nextBar < s.enterAt) continue;
+            const gain = this.channels.get(id)?.input.gain;
+            gain?.setValueAtTime(0.1, this.timeOf(nextBar));
+            gain?.linearRampToValueAtTime(1, this.timeOf(nextBar + 4));
+            s.enterAt = undefined;
+          }
           s.playing = s.queued === -1 ? null : s.queued;
           s.queued = null;
           s.startBeat = nextBar;

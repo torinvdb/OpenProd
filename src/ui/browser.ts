@@ -210,6 +210,30 @@ async function importSamples() {
   app.render();
 }
 
+let generated: LibHit[] | undefined;
+let generation = 0;
+function readGenerated() {
+  if (generated) return;
+  generated = [];
+  const version = ++generation;
+  store.generated().then(entries => {
+    if (version !== generation) return;
+    generated = entries.reverse().map(({id,name}) => ({id,name,sample:id,pack:"user",cat:"Generated"}));
+    if (browser.section === "samples") app.render();
+  }).catch(() => {
+    if (version === generation) generated = undefined;
+    toast("Could not read generated samples", "error");
+  });
+}
+
+export async function saveGenerated(name:string, audio:Blob) {
+  const id = "u:" + Date.now() + "-" + uid("s");
+  await store.saveGenerated(id,name,audio);
+  generation++;
+  generated = undefined;
+  if (browser.section === "samples") app.render();
+}
+
 const USER_KEY = "openprod-user-samples";
 const userSamples: LibHit[] = JSON.parse(localStorage.getItem(USER_KEY) ?? "[]");
 const saveUserSamples = () => localStorage.setItem(USER_KEY, JSON.stringify(userSamples.slice(0, 500)));
@@ -230,9 +254,10 @@ function rows(): Row[] {
         preview: () => previewInst(i), load: (n) => loadInst(i, n) }));
     }
     case "samples": {
+      readGenerated();
       loadVcsl();
       const v = browser.vHits ?? [];
-      return [...userSamples, ...factoryHits, ...v].map((s) => ({ key: s.id, name: s.pack === "vcsl" ? s.name.replace(/^[^:]*: /, "") : s.name, group: s.pack === "vcsl" ? `VCSL: ${s.name.split(":")[0]}` : s.pack === "user" ? s.cat : `Factory: ${s.cat}`,
+      return [...(generated ?? []), ...userSamples, ...factoryHits, ...v].map((s) => ({ key: s.id, name: s.pack === "vcsl" ? s.name.replace(/^[^:]*: /, "") : s.name, group: s.pack === "vcsl" ? `VCSL: ${s.name.split(":")[0]}` : s.pack === "user" ? s.cat : `Factory: ${s.cat}`,
         preview: () => previewBuffer(s.sample), load: (n) => loadHit(s, n) }));
     }
     case "effects":
@@ -286,12 +311,15 @@ export function browserView(): HTMLElement {
     items.append(h("div", { class: `br-group ${closed ? "closed" : ""}`, onclick: () => { closed ? browser.collapsed.delete(g) : browser.collapsed.add(g); app.render(); } }, icon(closed ? "right" : "down"), g, h("span", { class: "dim" }, String(rs.length))));
     if (closed) continue;
     for (const r of rs) {
+      const glyph = browser.section === "effects" ? r.key.slice(3) as FxType
+        : browser.section === "drums" ? "drums" : browser.section === "samples" ? "sample"
+        : /harp/i.test(r.name) ? "harp" : /keys|piano|clav|organ/i.test(r.name + " " + g) ? "piano" : "synth";
       items.append(h("div", {
         class: `br-item ${browser.sel === r.key ? "sel" : ""}`, title: "Click to hear it. Double-click or press the arrow to load it onto the selected track.",
         onclick: () => { browser.sel = r.key; r.preview?.(); app.render(); },
         ondblclick: () => r.load(false),
       },
-        h("span", { class: "br-name" }, r.name),
+        icon(glyph), h("span", { class: "br-name" }, r.name),
         r.badge ? h("span", { class: "br-badge" }, r.badge) : null,
         h("span", { class: "br-acts" },
           button(icon("plus"), (e) => { e.stopPropagation(); r.load(true); }, { class: "xs ghost", title: "Load on a new track" }),

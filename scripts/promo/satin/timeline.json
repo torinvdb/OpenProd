@@ -1,0 +1,250 @@
+{
+  "fps": 60,
+  "size": [
+    1280,
+    720
+  ],
+  "bpm": 120,
+  "beatsPerBar": 4,
+  "contactFrameZeroBased": 240,
+  "sampleRate": 44100,
+  "sourceLeadingFramesRemoved": 1416,
+  "masterSourceBeats": [
+    [
+      0,
+      16
+    ],
+    [
+      12,
+      24
+    ],
+    [
+      16,
+      48
+    ],
+    [
+      32,
+      64
+    ]
+  ],
+  "crossfadeSamplesBeforeJoin": 882,
+  "shots": [
+    {
+      "frame": 0,
+      "seconds": 0.0,
+      "beat": -8.0,
+      "action": "Cue and spin up"
+    },
+    {
+      "frame": 240,
+      "seconds": 4.0,
+      "beat": 0.0,
+      "action": "Diamond contact, signal and first synth note"
+    },
+    {
+      "frame": 303,
+      "seconds": 5.05,
+      "beat": 2.1,
+      "action": "Enter sound space"
+    },
+    {
+      "frame": 349,
+      "seconds": 5.81667,
+      "beat": 3.63333,
+      "action": "Sound Design"
+    },
+    {
+      "frame": 405,
+      "seconds": 6.75,
+      "beat": 5.5,
+      "action": "Filter detail"
+    },
+    {
+      "frame": 420,
+      "seconds": 7.0,
+      "beat": 6.0,
+      "action": "Sweep"
+    },
+    {
+      "frame": 648,
+      "seconds": 10.8,
+      "beat": 13.6,
+      "action": "Release"
+    },
+    {
+      "frame": 717,
+      "seconds": 11.95,
+      "beat": 15.9,
+      "action": "Session"
+    },
+    {
+      "frame": 780,
+      "seconds": 13.0,
+      "beat": 18.0,
+      "action": "Steps"
+    },
+    {
+      "frame": 840,
+      "seconds": 14.0,
+      "beat": 20.0,
+      "action": "Pulse enters"
+    },
+    {
+      "frame": 1050,
+      "seconds": 17.5,
+      "beat": 27.0,
+      "action": "Release"
+    },
+    {
+      "frame": 1137,
+      "seconds": 18.95,
+      "beat": 29.9,
+      "action": "Mixer"
+    },
+    {
+      "frame": 1200,
+      "seconds": 20.0,
+      "beat": 32.0,
+      "action": "Bass detail"
+    },
+    {
+      "frame": 1350,
+      "seconds": 22.5,
+      "beat": 37.0,
+      "action": "Level rise"
+    },
+    {
+      "frame": 1470,
+      "seconds": 24.5,
+      "beat": 41.0,
+      "action": "Release"
+    },
+    {
+      "frame": 1557,
+      "seconds": 25.95,
+      "beat": 43.9,
+      "action": "Mastering"
+    },
+    {
+      "frame": 1620,
+      "seconds": 27.0,
+      "beat": 46.0,
+      "action": "Process and report"
+    },
+    {
+      "frame": 1890,
+      "seconds": 31.5,
+      "beat": 55.0,
+      "action": "Release"
+    },
+    {
+      "frame": 1977,
+      "seconds": 32.95,
+      "beat": 57.9,
+      "action": "DJ"
+    },
+    {
+      "frame": 2040,
+      "seconds": 34.0,
+      "beat": 60.0,
+      "action": "Deck A"
+    },
+    {
+      "frame": 2310,
+      "seconds": 38.5,
+      "beat": 69.0,
+      "action": "Release"
+    },
+    {
+      "frame": 2360,
+      "seconds": 39.33333,
+      "beat": 70.66667,
+      "action": "Closing line"
+    },
+    {
+      "frame": 2490,
+      "seconds": 41.5,
+      "beat": 75.0,
+      "action": "Studio playback enters"
+    },
+    {
+      "frame": 2580,
+      "seconds": 43.0,
+      "beat": 78.0,
+      "action": "Unobstructed arrangement and mixer"
+    },
+    {
+      "frame": 2880,
+      "seconds": 48.0,
+      "beat": 88.0,
+      "action": "Out"
+    }
+  ],
+  "frames": 2880,
+  "proofFrames": 720,
+  "camera": {
+    "units": "frames, end exclusive",
+    "turntable": [
+      0,
+      344
+    ],
+    "landing": 240,
+    "grooveToChannel": [
+      303,
+      344
+    ],
+    "channelMoves": [
+      [
+        326,
+        378
+      ],
+      [
+        669,
+        752
+      ],
+      [
+        1078,
+        1162
+      ],
+      [
+        1498,
+        1582
+      ],
+      [
+        1918,
+        2002
+      ],
+      [
+        2338,
+        2448
+      ]
+    ],
+    "details": {
+      "filter": [
+        405,
+        648
+      ],
+      "steps": [
+        780,
+        1050
+      ],
+      "bass": [
+        1200,
+        1470
+      ],
+      "master": [
+        1620,
+        1890
+      ],
+      "deck": [
+        2040,
+        2310
+      ],
+      "studio": [
+        2580,
+        2880
+      ]
+    }
+  },
+  "wavSHA256": "abf7a9f60759006440b0e87d3b709a879822e52c78b8e742b18ca6f1c18a0666"
+}

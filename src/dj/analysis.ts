@@ -46,6 +46,7 @@ export function detectTempo(x: Float32Array, sr: number, min = 70, max = 180): {
     scores[lag] = s;
     if (s > best) { best = s; bestLag = lag; }
   }
+  if (!bestLag) return { bpm: 120, firstBeat: 0, confidence: 0 };
   // Refine the lag with parabolic interpolation.
   const l = bestLag, y0 = scores[l - 1] ?? best, y2 = scores[l + 1] ?? best;
   const delta = (y0 - y2) / (2 * (y0 - 2 * best + y2) || 1);
@@ -82,7 +83,7 @@ const NAMES = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const CAMELOT_MAJOR = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1];
 const CAMELOT_MINOR = [5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10];
 
-export function detectKey(x: Float32Array, sr: number): { name: string; camelot: string } {
+export function detectKey(x: Float32Array, sr: number, report?: (score:number)=>void) {
   const size = 8192, win = hann(size), chroma = new Float64Array(12);
   const re = new Float64Array(size), im = new Float64Array(size);
   const hop = Math.max(size, Math.floor(x.length / 200));
@@ -96,6 +97,10 @@ export function detectKey(x: Float32Array, sr: number): { name: string; camelot:
       chroma[((Math.round(midi) % 12) + 12) % 12] += Math.hypot(re[k], im[k]);
     }
   }
+  return keyFromChroma(chroma, report);
+}
+
+export function keyFromChroma(chroma: Float64Array, report?: (score:number)=>void) {
   const corr = (prof: number[], root: number) => {
     const n = 12, mx = chroma.reduce((s, v) => s + v, 0) / n, mp = prof.reduce((s, v) => s + v, 0) / n;
     let num = 0, dx = 0, dp = 0;
@@ -111,6 +116,7 @@ export function detectKey(x: Float32Array, sr: number): { name: string; camelot:
     if (ma > best) { best = ma; name = NAMES[r]; camelot = `${CAMELOT_MAJOR[r]}B`; }
     if (mi > best) { best = mi; name = `${NAMES[r]}m`; camelot = `${CAMELOT_MINOR[r]}A`; }
   }
+  report?.(Math.max(0,best));
   return { name, camelot };
 }
 
@@ -133,4 +139,9 @@ export function waveform(chs: Float32Array[], sr: number, columns: number): { lo
     low[c] = Math.min(255, pl * 300); mid[c] = Math.min(255, pm * 300); high[c] = Math.min(255, ph * 300);
   }
   return { low, mid, high };
+}
+
+export function keyName(camelot: string) {
+  const minor = camelot.endsWith("A");
+  return NAMES[(minor ? CAMELOT_MINOR : CAMELOT_MAJOR).indexOf(parseInt(camelot))] + (minor ? "m" : "");
 }
