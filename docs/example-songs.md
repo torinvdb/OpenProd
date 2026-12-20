@@ -13,7 +13,7 @@ In each arrangement, start at bar 53 to hear four bars of the theme, an eight-ba
 
 ## Guided build
 
-![A step of the guided build, with the automation lanes open](media/guide.png)
+![The guided build with the Acid piano roll open](media/guide.png)
 
 1. Open the folder menu.
 2. Choose **Build "Night Drive" step by step**.

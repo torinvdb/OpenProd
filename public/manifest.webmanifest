@@ -1,7 +1,7 @@
 {
   "name": "OpenProd",
   "short_name": "OpenProd",
-  "description": "Free, open source music studio: DAW, synths, live coding, DJ and mastering.",
+  "description": "Make, play, mix, and master music your way. OpenProd is a free, open source music studio in your browser.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",

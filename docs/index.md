@@ -1,8 +1,27 @@
-# OpenProd
+# Make, play, mix, and master music your way
 
-OpenProd is a free, open source music studio that runs in your browser. One app covers the whole path: design a sound, write a track, arrange and automate it, master it, then DJ it next to other music. It works on a laptop, a tablet or a phone, with nothing to install and no account.
+OpenProd is a free, open source music studio in your browser. Choose a starting point when you open the app. No account is required.
 
-![The session view](media/session.png)
+![The opening record and four ways to start](media/intro.png)
+
+## Your first session
+
+- **Make a beat** starts a playing four-track loop. Tap a step to add a hit and tap again to remove it. Undo a change or switch to Studio to keep editing the same notes.
+- **Produce a track** starts the [guided build](example-songs.md). Hear Night Drive grow one layer at a time.
+- **Engineer sounds** opens [Sound Design](interface.md#sound-design). Audition a patch, adjust the filter and save the sound for another song.
+- **DJ** opens [two decks](dj.md). Import local tracks, check the grid, then cue a mix.
+
+Choose **Start the studio** for the full editor. The [interface guide](interface.md) covers the two toolbars, all seven workspaces and the [phone layout](media/phone.png).
+
+## Generate a loop and reuse it
+
+Open **Songs → Generate music**. Choose a style or save your own. Try another seed, preview the result and choose **Save to Samples**. Open **Samples → Generated** in a different project to play it. Choose **Create new project** for editable tracks. See [generation settings](interface.md#generate-music).
+
+![Loop controls with genre, rhythm, seed and sample options](media/generate.png)
+
+## Keep your work
+
+Use **Songs** to open, duplicate or rename a song. **Save** writes the latest changes to this browser. Use **Export project** to carry the song and its local samples to another device. Read about [save states and backups](interface.md#saving).
 
 ## What you can do
 
@@ -11,29 +30,16 @@ OpenProd is a free, open source music studio that runs in your browser. One app 
 | Write | Clips and scenes, piano roll, drum steps, on-screen and MIDI keyboards | [Session](session.md), [Playing and recording](keyboard.md) |
 | Arrange | Timeline, loops, automation lanes for filters, volume, sends and synth settings | [Arrangement](arrangement.md) |
 | Sound design | Synth, drum machine, sampler, CC0 sound library, SFZ import | [Instruments](instruments.md) |
-| Mix | Faders, pan, sends, eight effects per track, master bus | [Mixer](mixer.md) |
+| Mix | Faders, subgroups, sends, inserts and the master bus | [Mixer](mixer.md) |
 | Live code | A pattern language in the spirit of TidalCycles | [Live coding](live-coding.md) |
 | Master | Loudness targets or match a reference track | [Mastering](mastering.md) |
 | Export | WAV, AIFF, FLAC, stems, MIDI, DAWproject | [Export](export.md) |
 | DJ | Two decks, sync lock, hot cues, loops, beat FX, auto mix, mix recording | [DJ](dj.md) |
-| Library | Analysis (BPM, grid, key, loudness), playlists, USB sticks, Rekordbox, Traktor, Serato | [Library](library.md) |
+| Library | Analysis, corrections, playlists, desktop XML and USB format limits | [Library](library.md) |
 | Connect | MIDI, clock, controllers, OSC, DAWs and DJ software | [Integrations](integrations.md) |
 | Automate | Scripting API, command line rendering, skills for AI agents | [Scripting](scripting.md), [Agents](agents.md) |
 
-## Quick start
-
-1. Open the studio and press **Start the studio**.
-2. Press **Space** to play the demo project, or open the folder menu and pick **Build "Night Drive" step by step** to watch a techno track come together.
-3. Click a clip to edit its notes below. Press **B** for the sound browser.
-4. When you are done, open the folder menu and choose **Mixdown**, or go to **Master** to finish the track.
-
-To run it on your own computer instead:
-
-```sh
-npx github:torinvdb/OpenProd
-```
-
-See [Install and run](install.md) for every option.
+See [Install and run](install.md) to work locally. Choose [a theme](themes.md), learn the [shortcuts](shortcuts.md) or find the [brand graphics and screenshots](marketing.md).
 
 ## Privacy
 

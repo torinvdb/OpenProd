@@ -2,6 +2,12 @@
 
 Every track has one instrument: a synth, a drum machine, a sampler, a live code pattern or a MIDI output to external gear.
 
+## Sound Design
+
+Press **7** in Studio. Start with **New synth**, play a note with **Audition** and change the filter. **All controls** opens additive harmonics, a two-frame wavetable and modulation routes. Use the [patch library and sampler layers](interface.md#sound-design) to build an instrument for another song.
+
+![Sound Design with the Acid patch and effects](media/synth.png)
+
 ## Synth
 
 A two-oscillator subtractive synth. Click the track's name tab in the bottom panel to open it.

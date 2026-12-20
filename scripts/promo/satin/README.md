@@ -1,5 +1,7 @@
 # Rebuild Satin
 
+See the [trailer overhaul handoff](HANDOFF.md) for creative direction, the current shot map and review criteria.
+
 Satin is a 48-second OpenProd trailer candidate. Run from the checkout root. The renderer uses only this checkout, local tools and loopback HTTP. It needs no API key, external media, previous exports or browser profile.
 
 ## Setup

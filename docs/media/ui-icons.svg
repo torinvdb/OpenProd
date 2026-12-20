@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 672 368" text-anchor="middle" fill="#edf4f7" font-family="system-ui,sans-serif" font-size="15">
+  <rect width="672" height="368" fill="#0b1117" rx="12"/>
+  <g transform="translate(84 38)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#5fe3c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 5h18v14H3zM8 5v14M13 5v14M18 5v14M6.5 5v8M10.5 5v8M15.5 5v8"/>
+    <text y="37">Make a beat</text>
+  </g>
+  <g transform="translate(252 38)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#5fe3c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 4v16M7 5h7v2H7zM11 11h10v2H11zM6 17h4v2H6zM15 17h4v2h-4z"/>
+    <text y="37">Produce a track</text>
+  </g>
+  <g transform="translate(420 38)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#5fe3c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 11v2M5.3 8v8M8.6 3v18M12 7v10M15.4 5v14M18.7 9v6M22 11v2"/>
+    <text y="37">Engineer sounds</text>
+  </g>
+  <g transform="translate(588 38)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#5fe3c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H4zM17 15h3v5h-3z"/>
+    <text y="37">DJ</text>
+  </g>
+  <g transform="translate(84 126)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 18V6h6v12h7V6h7v12"/>
+    <text y="37">Synth</text>
+  </g>
+  <g transform="translate(252 126)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 3c7 6 9-2 16 1L7 21H4zM8 6v12M12 6v7M16 5v3M3 21h8"/>
+    <text y="37">Harp</text>
+  </g>
+  <g transform="translate(420 126)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 10q9-5 18 0v8q-9 5-18 0zM3 10q9 5 18 0M7 12v7m10-7v7M5 2l6 6m8-6-6 6"/>
+    <text y="37">Drums</text>
+  </g>
+  <g transform="translate(588 126)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 3h11l5 5v13H4zM14 3v6h6M7 14h2l2-3 2 6 2-3h2"/>
+    <text y="37">Sample</text>
+  </g>
+  <g transform="translate(84 214)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 3v5m0 5v8M12 3v10m0 5v3M20 3v3m0 5v10M2 8h4v5H2zM10 13h4v5h-4zM18 6h4v5h-4z"/>
+    <text y="37">EQ</text>
+  </g>
+  <g transform="translate(252 214)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 3l6 5h6l6-5M3 21l6-5h6l6 5M4 12h16"/>
+    <text y="37">Compressor</text>
+  </g>
+  <g transform="translate(420 214)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 18h5c4 0 6-12 10-12h5M4 4v4M2 6h4M18 18h4"/>
+    <text y="37">Drive</text>
+  </g>
+  <g transform="translate(588 214)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 6h8q4 0 6 6l3 7h3M3 19h1m4 0h1m4 0h1"/>
+    <text y="37">Filter</text>
+  </g>
+  <g transform="translate(84 302)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 3v18M9 6v12M15 8v8M21 10v4"/>
+    <text y="37">Delay</text>
+  </g>
+  <g transform="translate(252 302)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 9v6m4-8q4 5 0 10m5-13q7 8 0 16m5-18q9 10 0 20"/>
+    <text y="37">Reverb</text>
+  </g>
+  <g transform="translate(420 302)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 8q5-9 10 0t10 0M2 16q5-9 10 0t10 0"/>
+    <text y="37">Chorus</text>
+  </g>
+  <g transform="translate(588 302)">
+    <path transform="translate(-15 -15) scale(1.25)" fill="none" stroke="#c0d3e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 18h5v-4h5V9h5V4h5M15 20h5v-5h-5z"/>
+    <text y="37">Bitcrusher</text>
+  </g>
+</svg>
