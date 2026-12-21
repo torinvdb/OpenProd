@@ -47,7 +47,7 @@ Use the [interface guide](../../../docs/interface.md) and [graphics](../../../do
 6. Feed local renders into DJ. Show the cue, then the bass exchange. A 32-bar mix at 128 BPM takes 60 seconds. Use a clearly selected excerpt or allow the full time. Check that the incoming downbeat meets the outgoing cue. Avoid implying licensed streaming or hardware support.
 7. Resolve to the wide Studio playback. Give the line a brief centered reveal as the wave passes, then hold the glyphs steady. Clear the type before the unobstructed finish.
 
-Use the [record wordmark](../../../public/wordmark-dark.svg) and the app accent against low-contrast graphite. The intro reads “Make, play, mix, and master music your way”. The inner ring reads “Make it. Play it. Mix it. Master it.” The proposed close is “Make it. Play it. Mix it. Master it. Your way.” Keep the open source message separate from the line. Check both at phone size.
+Use the [record wordmark](../../../public/wordmark-dark.svg) and the app accent against low-contrast graphite. The intro and the close read “Produce it. Mix it. Master it. Play it. Your way.” The inner ring reads “Produce it. Mix it. Master it. Play it.” Keep the open source message separate from the line. Check both at phone size.
 
 ## Review before release
 

@@ -1,6 +1,6 @@
 # Brand and screenshots
 
-OpenProd is a free, open source music studio in your browser. The opening line is “Make, play, mix, and master music your way”. The record label reads “Make it. Play it. Mix it. Master it.”
+OpenProd is a free, open source music studio in your browser. The slogan is “Produce it. Mix it. Master it. Play it. Your way.” The record label reads “Produce it. Mix it. Master it. Play it.”
 
 ![OpenProd record, wordmark and starting choices](media/intro.png)
 

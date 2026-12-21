@@ -1,7 +1,7 @@
 {
   "name": "OpenProd",
   "short_name": "OpenProd",
-  "description": "Make, play, mix, and master music your way. OpenProd is a free, open source music studio in your browser.",
+  "description": "Produce it. Mix it. Master it. Play it. Your way. OpenProd is a free, open source music studio in your browser.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",

@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center"><strong>Make, play, mix, and master music your way</strong></p>
+<p align="center"><strong>Produce it. Mix it. Master it. Play it. Your way.</strong></p>
 <p align="center"><a href="https://torinvdb.github.io/OpenProd/">Open the studio</a> · <a href="https://torinvdb.github.io/OpenProd/docs/">Read the guide</a> · <a href="scripts/promo/satin/HANDOFF.md">Trailer handoff</a></p>
 
 OpenProd is a free, open source music studio in your browser. Start with a beat on your phone or arrange a full track on your laptop. Projects stay in this browser until you export them. No account or runtime packages are required.

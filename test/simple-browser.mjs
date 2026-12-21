@@ -28,8 +28,8 @@ test("First run and Simple mode", async t => {
         b.offsetWidth >= 44 && b.offsetHeight >= 44 && b.getBoundingClientRect().right <= innerWidth)),
       selector + " controls at " + width);
     await fits(".welcome");
-    assert.equal(await page.locator(".welcome h1").textContent(), "Make, play, mix, and master music your way");
-    assert.equal(await page.locator(".record-spin textPath").textContent(), "Make it. Play it. Mix it. Master it.");
+    assert.equal(await page.locator(".welcome h1").textContent(), "Produce it. Mix it. Master it. Play it. Your way.");
+    assert.equal(await page.locator(".record-spin textPath").textContent(), "Produce it. Mix it. Master it. Play it.");
     assert.equal(await page.locator(".welcome .studio-entry + *").count(), 0);
     assert.deepEqual(await page.locator(".entry-grid button").evaluateAll(cards => cards.map(c => [c.getAttribute("aria-label"), c.querySelector("span").textContent])), [
       ["Make a beat", "Drums and rhythm"], ["Produce a track", "Melody and arrangement"],

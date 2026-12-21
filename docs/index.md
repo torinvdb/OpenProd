@@ -1,4 +1,4 @@
-# Make, play, mix, and master music your way
+# Produce it. Mix it. Master it. Play it. Your way.
 
 OpenProd is a free, open source music studio in your browser. Choose a starting point when you open the app. No account is required.
 
