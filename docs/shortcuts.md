@@ -5,7 +5,7 @@
 | Key | Action |
 | --- | --- |
 | Space | Play / stop |
-| 1 to 6 | Session, Arrange, Code, Mixer, DJ, Master |
+| 1 to 7 | Session, Arrange, Code, Mixer, DJ, Master, Sound Design |
 | B | Show or hide the sound browser |
 | V | Visualizer. Esc closes it |
 | Ctrl+Z, Ctrl+Shift+Z (or Ctrl+Y) | Undo, redo |

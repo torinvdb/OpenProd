@@ -1,104 +1,56 @@
-# Launch kit
+# Brand and screenshots
 
-Copy and plans for announcing OpenProd. Media lives in [media/](media/).
+OpenProd is a free, open source music studio in your browser. The slogan is “Produce it. Mix it. Master it. Play it. Your way.” The record label reads “Produce it. Mix it. Master it. Play it.”
 
-## One-liners
+![OpenProd record, wordmark and starting choices](media/intro.png)
 
-- A whole music studio in a browser tab. Free and open source.
-- Make it, play it, DJ it, master it. One app, no install, no account.
-- Beats, synths, live code, two DJ decks and mastering in about 100 KB.
-- Hundreds of free instruments. Every sound is public domain.
-- The studio that fits on your phone.
+## Graphics
 
-## Short description (about 300 characters)
+Use the complete wordmark when there is space for the tonearm. At tab size use the single record. The light and dark filenames describe the background.
 
-OpenProd is a free, open source music studio that runs in the browser. Clip launching and arrangement, synths and drums, a live coding language, a mixer, two DJ decks with key detection and sync, reference mastering and hundreds of public domain instruments. It works on phones, needs no account and sends nothing anywhere.
-
-## Launch post (GitHub, Hacker News, Reddit)
-
-**Title:** OpenProd: a free music studio with DAW, live coding, DJ decks and mastering, in the browser
-
-I wanted one tool that covers the whole path from a first loop to a finished, loud master, and that runs on whatever device is in front of me. OpenProd does that in about 100 KB of JavaScript with no dependencies.
-
-- Session view for launching clips and scenes, plus a timeline for arranging them
-- A synth with unison, FM and a filter envelope, a 16-pad drum machine and a multisample sampler with SFZ import
-- A sound library where every sound is CC0: our own generated drums and instruments plus 78 instruments from the Versilian Community Sample Library
-- Eight themes, and every color, font and size can be changed
-- A pattern language for live coding, in the spirit of Tidal and Strudel, that goes through the same mixer as everything else
-- Two DJ decks with BPM, beat grid and key detection, key lock, sync lock, auto mix, colored hot cues, loops and beat FX
-- An on-screen keyboard, computer keys and MIDI keyboards, with recording into clips
-- Reference mastering: load a track you like and match its tone and loudness, with LUFS and true-peak readings
-- MIDI controllers (including Mixxx mappings), MIDI clock, DAWproject export to Bitwig and Studio One, Rekordbox and Traktor playlists, and an OSC bridge
-
-Everything runs locally. MIT licensed. Feedback and controller mappings welcome.
-
-## Brand
-
-The O is a record. The lowercase p carries the stylus. Use the dark or light background version of the wordmark, or mono for one ink. All letterforms are paths. The small icon keeps a single groove and a centre label. Regenerate the SVG files with `node scripts/icons.mjs`. Add `--png` for the app icons and the 1200 by 630 social card when Playwright Core and Chrome are available.
-
-## Video plan
-
-Recorded from the real app with real studio audio. No voiceover; short captions only.
-
-**Tour (75 s, done):** `media/openprod-tour.mp4`. The spinning record intro, session launch, synth knobs, playing the on-screen keyboard, loading a library vibraphone, live code, mixer, theme switching, DJ sync lock with hot cues and beat FX, mastering.
-
-**Shorts (vertical, 15 to 30 s each, for YouTube Shorts, Instagram Reels, X):**
-
-1. **Beat from nothing.** Empty project, draw a drum pattern on a phone, add bass, hit play. Caption: "a beat on my phone, no app store".
-2. **Live code.** Type a euclidean groove, Ctrl+Enter, change `every(4, fast(2))` while it plays. Caption: "music as code, in a browser tab".
-3. **Two decks.** Load two tracks, watch BPM and key appear, press sync, sweep the filter into the mix. Caption: "free DJ decks with key lock".
-4. **Master it.** Drop in a reference, press Master, A/B the before and after with the loudness numbers on screen. Caption: "matching a reference master in one click".
-5. **Plug in a controller.** MIDI learn a knob to the filter, then load a Mixxx mapping. Caption: "your DJ controller already works".
-6. **Free sounds.** Scroll the browser, load a grand piano and a harp, play them. Caption: "hundreds of free sounds, zero licenses to read".
-7. **Make it yours.** Flip through themes, then drag the accent color. Caption: "your studio, your colors".
-8. **Export to a DAW.** Export DAWproject and open it in Bitwig with clips and tempo intact. Caption: "start on your phone, finish in your DAW".
-
-**Long form (5 to 8 min):** a track built start to finish: sound design, pattern, arrangement, mixdown, master, then DJ it against another track.
-
-Recording notes: 1080x1920 for shorts, show the tempo and meters, keep each cut under 3 seconds, end on the logo and `openprod` URL.
-
-## Posting plan (@ghostinasandbox)
-
-| Day | Where | What |
-| --- | --- | --- |
-| Launch | GitHub release, X, Hacker News (Show HN), r/WeAreTheMusicMakers, r/livecoding, r/DJs | Launch post and tour video |
-| +1 | YouTube Shorts, Reels, X | Short 1 |
-| +3 | Same | Short 2, post in the TOPLAP and Strudel communities |
-| +5 | Same | Short 3, r/Beatmatch |
-| +7 | YouTube | Long form |
-| +9 | Same | Short 4 |
-| +12 | Same | Short 5 and 6, Mixxx forum thread about the mapping import |
-
-## Things to say carefully
-
-- It is written from scratch and MIT licensed. It is inspired by openDAW, Surge, Strudel, Tidal, Mixxx and Matchering but shares no code with them; credit them as inspiration, not as parts.
-- 0.1 has no audio recording, no automation lanes and no plugin hosting yet. Say so up front.
-- Brand names (Ableton, Bitwig, Rekordbox, Traktor, Serato) are only used to say which formats OpenProd reads and writes.
-
-## Slogan candidates
-
-- Make it. Play it. Drop it.
-- Every studio, open to everyone.
-- Your music. Your way.
-- The whole studio. Free forever.
-- From first loop to final drop.
-
-## Video: "Making Night Drive" (about 3 minutes)
-
-Recorded from the real app with the scripted guided build, then mastered and mixed in the DJ view. Audio is the studio's own output. Waits for rendering and analysis are cut.
-
-| Time | Scene |
+| Use | Artwork |
 | --- | --- |
-| 0:00 | Needle drops on the intro, studio opens |
-| 0:05 | Guided build: kick, hats and clap, rolling bass, acid line, chords, stabs and hook, build |
-| 1:05 | Arrangement and automation lanes, then the build into the drop at bar 65 |
-| 1:45 | Master view: render, master to club loudness, A/B |
-| 2:05 | DJ view: import, analysis, sync, 16 bar auto mix from Night Drive into Second Sun |
-| 2:55 | End card |
+| Wordmark | [Light background](../public/wordmark-light.svg), [dark background](../public/wordmark-dark.svg), [monochrome](../public/wordmark-mono.svg) |
+| Browser tab | [Record SVG](../public/icon.svg) |
+| App icon | [192 px](../public/icon-192.png), [512 px](../public/icon-512.png), [maskable](../public/icon-maskable.png) |
+| Link preview | [1200 × 630 social card](../public/social.png) |
 
-Cut-downs for shorts and reels (vertical crop of the center):
+![OpenProd wordmark and vinyl grooves on the social card](../public/social.png)
 
-1. **"The drop"** (25 s): the build from bar 57 into the drop.
-2. **"Acid in 10 seconds"** (15 s): the acid line step with the resonance automation.
-3. **"Two tracks, one beat"** (30 s): the auto mix with the EQ and filter moving.
-4. **"Mastered in the browser"** (15 s): Original vs Master.
+## Interface icons
+
+The first row follows the chooser order. The other rows identify instruments, samples and effects. The [full-size icon sheet](media/ui-icons.svg) uses the [same paths as the interface](../src/ui/dom.ts).
+
+![Keys, MIDI arrangement, waveform and DJ headphones above instrument and effect icons](media/ui-icons.svg)
+
+## Studio screenshots
+
+Each link opens the full screenshot. These are local projects running in Chromium. The phone view uses a 390 × 844 browser viewport.
+
+- **Start** with the [chooser](media/intro.png), [Simple beat grid](media/beat.png), [phone layout](media/phone.png) or [guided build](media/guide.png).
+- **Create** with the [song library](media/songs.png), [generator](media/generate.png), [live coding](media/code.png), [Session](media/session.png), [Sound Design](media/synth.png) and [Arrange](media/arrange.png).
+- **Finish and play** with [Mixer](media/mixer.png), [Master](media/master.png) and [DJ](media/dj-mix.png).
+- **Appearance** includes the [theme picker](media/themes.png), [Studio Linen](media/linen.png) and [Signal Terminal](media/terminal.png).
+
+## Rebuild the images
+
+Use Node 24, Chromium, FFmpeg and the optional Playwright tool. Run these commands from the repository root. The icon and screenshot commands replace the corresponding images. Capture a clean browser session with the two local example renders. The Master screen uses a quieter 15-second excerpt for the comparison. The DJ screen shows a 32-bar mix in progress.
+
+```sh
+npm ci --ignore-scripts
+npm install --no-save --ignore-scripts playwright-core@1.62.1
+export OPENPROD_CHROME="$(command -v chromium)"
+node scripts/icons.mjs --png
+npm run build
+node bin/openprod.mjs render night-drive --master -11 -o node_modules/night-drive.wav
+node bin/openprod.mjs render second-sun --master -11 -o node_modules/second-sun.wav
+node scripts/docs-screens.mjs node_modules/night-drive.wav node_modules/second-sun.wav
+npm run build
+node --test test/docs-browser.mjs
+```
+
+The app draws the mark from [the brand source](../src/brand.ts). Moving meters, playheads and system fonts can vary across captures.
+
+## Trailer
+
+Read the [creative handoff](../scripts/promo/satin/HANDOFF.md) for the next cut. The [technical guide](../scripts/promo/satin/README.md) rebuilds the 48-second Satin candidate from source. The film and soundtrack are still in review.

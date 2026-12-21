@@ -306,7 +306,7 @@ async function start() {
   };
   root.replaceChildren(h("div", { class: "intro welcome" },
     stage, h("span", { class: "static-label" }, ringText),
-    h("div", { class: "intro-name" }, wordmark(), h("h1", null, "Make, play, mix, and master music your way")),
+    h("div", { class: "intro-name" }, wordmark(), h("h1", null, "Produce it. Mix it. Master it. Play it. Your way.")),
     choices(open),
     button(h("span", null, needle(false), "Start the studio"), e => open("studio", e), { class: "big studio-entry" })));
   syncRecords(root);

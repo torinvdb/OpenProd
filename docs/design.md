@@ -6,7 +6,7 @@ OpenProd is one studio for the whole path from a sound to a finished, mastered t
 
 1. **One tool, not five.** Producing, sound design, live coding, DJing and mastering share one clock, one mixer and one project.
 2. **Runs anywhere.** No install, no plugin formats, no GPU. Native Web Audio nodes do the heavy lifting, so it runs on a mid-range phone.
-3. **Small and dependency free.** About 100 KB of JavaScript gzipped, zero runtime packages, two dev tools (TypeScript and Vite).
+3. **Small and dependency free.** The entry script targets less than 150 KB gzipped. TypeScript and Vite build the studio with no runtime packages.
 4. **Plays well with others.** Every common exchange format we can support from a browser: MIDI, clock, DAWproject, stems, DJ library XML, OSC.
 5. **Clear UI.** Dark, flat, one accent colour, real labels, keyboard and touch friendly.
 

@@ -27,8 +27,8 @@ function append(el: Node, children: Child[]) {
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
 
 export type IconName = "play" | "stop" | "rec" | "loop" | "metro" | "plus" | "x" | "gear" | "up" | "down" | "right" | "power" | "save" | "folder" | "sync" | "headphones" | "side" | "palette" | "sliders" | "undo" | "redo" | "midi" | "piano" | "wave" | "sequence" | "soundwave" | "synth" | "harp" | "drums" | "sample" | "eq" | "comp" | "drive" | "filter" | "delay" | "reverb" | "chorus" | "crusher";
-export function icon(name: IconName) {
-  const paths: Record<string, string> = {
+export function iconPath(name: IconName) {
+  const paths: Record<IconName, string> = {
     play: "M7 5v14l12-7z", stop: "M6 6h12v12H6z", rec: "M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12z",
     loop: "M7 7h10l-2-2m2 2-2 2M17 17H7l2 2m-2-2 2-2", metro: "M9 4h6l3 16H6zM12 14l5-8",
     plus: "M12 5v14M5 12h14", x: "M6 6l12 12M18 6 6 18", gear: "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
@@ -56,13 +56,17 @@ export function icon(name: IconName) {
     sync: "M4 12a8 8 0 0 1 14-5l2-2v6h-6l2-2a5 5 0 0 0-9 3zM20 12a8 8 0 0 1-14 5l-2 2v-6h6l-2 2a5 5 0 0 0 9-3z",
     headphones: "M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H4zM17 15h3v5h-3z",
   };
+  return paths[name];
+}
+
+export function icon(name: IconName) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("class", "ic");
   svg.setAttribute("aria-hidden", "true");
   svg.dataset.icon = name;
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  p.setAttribute("d", paths[name]);
+  p.setAttribute("d", iconPath(name));
   if (name === "play" || name === "stop" || name === "rec") p.setAttribute("fill", "currentColor");
   svg.appendChild(p);
   return svg;

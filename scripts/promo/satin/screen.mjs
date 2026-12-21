@@ -158,7 +158,7 @@ export async function film({src,pcm,contacts,studio,proof}){
       c.fillStyle=clean;c.fillRect(0,0,1280,720);
       c.drawImage(art.logo,342,215,596,596*108/513);
       c.fillStyle="#effcff";c.font="600 48px Arial";c.textAlign="center";
-      c.fillText("Make it. Play it. Mix it. Master it.",640,413);
+      c.fillText("Produce it. Mix it. Master it. Play it.",640,413);
       c.fillStyle=mint;c.fillText("Your way.",640,480);
       c.restore();
     }

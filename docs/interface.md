@@ -8,7 +8,11 @@
 
 **Studio** opens the same project with all editing tools. **Simple** takes you back while the loop fits the four drum rows. More complex projects stay in Studio. A saved loop reopens in your last mode after you choose to continue, with playback stopped.
 
-**Produce a track** opens the guided build of Night Drive. **DJ** opens the decks for loading your own tracks. **Engineer sounds** opens the synth and keyboard. **Start the studio** opens the full workspace directly.
+**Produce a track** opens the guided build of Night Drive. **Engineer sounds** opens Sound Design. **DJ** opens the decks for loading local tracks.
+
+![Four-track Simple mode](media/beat.png)
+
+[See the phone layout](media/phone.png). **Start the studio** opens the full workspace directly.
 
 ## Generate music
 
@@ -42,19 +46,21 @@ For a looping single sample, try **Loop smoothing** if the trim points click. St
 
 **Patch library** saves the instrument and its ordered effects locally. Choose a patch, stop playback, then select **Use on track** to replace the instrument and effects while keeping the notes. Undo reverses the replacement. Use **Songs > Export project** to carry the sounds used by the song.
 
-## Top bar
+## Studio toolbars
+
+The first row keeps your project, workspaces, appearance and settings together. The second row holds playback and editing controls.
 
 | Part | Use |
 | --- | --- |
 | Record logo | Spins while anything plays |
 | Folder | Open, save, example songs, export (mixdown, stems, MIDI, DAWproject) |
-| Undo, redo | Every edit is undoable (Ctrl+Z, Ctrl+Shift+Z) |
-| Project name | Type to rename |
+| Songs, title and Save | Open the library, rename the current song and check the save state |
+| Workspaces | Session, Arrange, Code, Mixer, DJ, Master, Sound Design (keys 1 to 7) |
+| Palette and gear | Appearance, audio settings and connections |
 | Tap, tempo, signature, metronome, swing | Tap three times to set the tempo, or type it, or scroll over it |
 | Position | Bar, beat and sixteenth |
 | Needle, stop, loop | Play (the needle follows playback), stop (press twice to return to the start), loop the arrangement |
-| Views | Session, Arrange, Code, Mixer, DJ, Master (keys 1 to 6) |
-| Right side | Visualizer (V), keyboard, sound browser (B), themes, settings and connections |
+| Editing | Visualizer (V), keyboard, sound browser (B), undo and redo |
 
 Pressing Stop fades active drums and samples over 8 ms. Queued drum and sampler notes stay silent.
 
@@ -68,6 +74,7 @@ Pressing Stop fades active drums and samples over 8 ms. Queued drum and sampler 
 | Mixer | 4 | All channels and the master bus |
 | DJ | 5 | Two decks, mixer, sampler and the library |
 | Master | 6 | Mastering and loudness |
+| Sound Design | 7 | Instruments, modulation, effects and saved patches |
 
 ## The bottom panel
 
@@ -78,6 +85,8 @@ In Session and Arrange, the lower half shows the selected track. **Clip** is the
 Press **B**. It lists synth presets, drum kits, instruments (ours and the Versilian library), samples and effects. Click to preview, double-click or use the buttons to load onto the selected track. The **Target** shows which track it loads onto.
 
 ## Saving
+
+![Song library with the current project, save options and generator](media/songs.png)
 
 Choose **Songs** to open a project on this device. Click its title to rename it. **Duplicate** keeps the original open. **Save as** opens the copy under the name you enter. **New** saves your current song first. The library reads the project saved by older versions and retains the old copy.
 

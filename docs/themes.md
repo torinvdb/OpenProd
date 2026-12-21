@@ -1,12 +1,22 @@
 # Themes, visuals, accessibility
 
-Press the palette button in the top bar.
+Press the palette in Simple or Studio. The browser remembers your choice independently of the song. Tempered Glass is the default.
 
 ![Themes](media/themes.png)
 
+## Compare two looks
+
+Studio Linen gives the beat grid a warm light surface.
+
+![Simple in Studio Linen](media/linen.png)
+
+Signal Terminal uses compact spacing, opaque panels and monospaced type.
+
+![Simple in Signal Terminal](media/terminal.png)
+
 ## Themes
 
-- **Presets.** 43 themes in four groups: OpenProd's own (Tempered Glass, Graphite, Midnight, Daylight, High Contrast and more), editor classics, light themes, and retro and terminal looks.
+- **Presets.** 45 themes including OpenProd's own (Tempered Glass, Graphite, Midnight, Daylight, High Contrast and more), editor classics, light themes, and retro and terminal looks.
 - **Style.** **Glass** gives translucent panels over a soft glow; **Solid** gives flat panels. Glass has opacity and glow sliders.
 - **Every color** can be changed: backgrounds, lines, text, accent, deck colors, meters, warnings, clip saturation and lightness.
 - **Layout.** Font, text size, density and corner radius.

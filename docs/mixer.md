@@ -2,6 +2,12 @@
 
 ![Mixer](media/mixer.png)
 
+## Mix a group
+
+Stop playback and use the output under a track name to route it to **Drums**, **Bass** or **Music**. Route the kick and hats to Drums, then play the loop and move the group fader. Watch its meter and solo the group to hear both tracks. Mute takes priority over solo.
+
+Sends follow group level before the group insert. Existing return tails can ring out. Stop to change the insert or routing. Solo a group and export a mixdown to hear it through the master.
+
 ## Channels
 
 Every track has a channel: effects, a filter, pan, a fader, two sends and a meter. The **Mixer** view (key 4) shows them all side by side; the session view shows a compact strip under each column.

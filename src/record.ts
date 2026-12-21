@@ -9,7 +9,7 @@ export type RecordOpts = {
   grooves?: number;
 };
 
-export const ringText = "Make it. Play it. Mix it. Master it.";
+export const ringText = "Produce it. Mix it. Master it. Play it.";
 
 const f = (n: number) => Math.round(n * 100) / 100;
 

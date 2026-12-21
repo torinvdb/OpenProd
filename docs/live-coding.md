@@ -4,6 +4,8 @@ A code track plays a pattern written in a small JavaScript language. It runs in 
 
 The ideas come from Tidal Cycles and Strudel. The code here is written from scratch, so the function set is smaller and some details differ.
 
+![The Code workspace running a pattern](media/code.png)
+
 ## Basics
 
 - Add a code track from the Session view or the Code tab.
