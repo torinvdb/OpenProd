@@ -41,6 +41,8 @@ Add effects to a track from its device panel or from **Audio effects** in the br
 | Phaser | Rate, frequency, sweep, feedback, mix |
 | Tremolo | Speed in beats, amount, level or side to side |
 
+**Plugin...** adds an effect made by someone else for browsers. See [Plugins](plugins.md).
+
 Each effect can be turned off without losing its settings.
 
 A compressor or limiter delays its track by 6 ms. OpenProd holds the other tracks back by the same amount, so everything stays in time.

@@ -17,11 +17,12 @@ export const FX_DEFAULTS: Record<FxType, Record<string, number>> = {
   tremolo: { beats: 0.5, amt: 0.6, spin: 0 },
   width: { width: 1, monoBelow: 20 },
   crusher: { bits: 8, mix: 1 },
+  plugin: {},
 };
 
 export const FX_LABEL: Record<FxType, string> = {
   eq: "EQ", comp: "Compressor", duck: "Ducker", gate: "Gate", limiter: "Limiter", drive: "Drive", filter: "Filter", delay: "Delay", reverb: "Reverb",
-  chorus: "Chorus", phaser: "Phaser", tremolo: "Tremolo", width: "Width", crusher: "Bitcrush",
+  chorus: "Chorus", phaser: "Phaser", tremolo: "Tremolo", width: "Width", crusher: "Bitcrush", plugin: "Plugin",
 };
 
 // One plain line each, for the browser and the add menu.
@@ -40,6 +41,7 @@ export const FX_ABOUT: Record<FxType, string> = {
   tremolo: "Pulse the level or swing side to side.",
   width: "Narrow or widen, and keep the bass centered.",
   crusher: "Lower the bit depth.",
+  plugin: "An effect from another website, made for browsers.",
 };
 
 // Parameter ranges for knobs: [min, max, curve] where curve "log" maps exponentially.
@@ -72,5 +74,8 @@ export const FX_AUTO: Record<FxType, string[]> = {
   eq: ["lowCut", "low", "lowFreq", "mid", "midFreq", "mid2", "mid2Freq", "high", "highFreq", "highCut"],
   comp: ["threshold", "ratio", "makeup"], duck: ["dip"], gate: [], limiter: ["ceiling", "drive"], drive: ["tone", "mix"], filter: ["freq", "q", "lfo", "rate"],
   delay: ["feedback", "mix"], reverb: ["damp", "mix"], chorus: ["rate", "depth", "mix"], phaser: ["rate", "freq", "sweep", "feedback", "mix"],
-  tremolo: ["amt", "spin"], width: ["width"], crusher: ["mix"],
+  tremolo: ["amt", "spin"], width: ["width"], crusher: ["mix"], plugin: [],
 };
+
+// The effects that come with OpenProd.
+export const FX_OWN = (Object.keys(FX_DEFAULTS) as FxType[]).filter((k) => k !== "plugin");

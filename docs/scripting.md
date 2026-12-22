@@ -23,6 +23,9 @@ A.stop();
 | `view(name)` | `"session"`, `"arrange"`, `"code"`, `"mix"`, `"dj"` or `"master"` |
 | `play(fromBeat?)`, `stop()` | Transport |
 | `tempo(bpm)` | Set the tempo |
+| `tempoMap(points)` | Tempo changes: `[{ beat: 32, bpm: 90 }, { beat: 48, bpm: 120 }]`. With `glide: true` on a point, the tempo moves evenly from it to the next one |
+| `signatures(changes)` | Time signature changes: `[{ bar: 8, sig: [3, 4] }]`, with bars counted from 0. `project().sig` is the first one |
+| `noteEffects(track, list)` | Note effects of a track: `[{ type: "chord" }, { type: "arp", p: { rate: 0.25 } }]` |
 | `scene(n)` | Launch scene n (from 0) |
 | `arrangement(on)` | Play the arrangement (`true`) or the session (`false`) |
 | `automationTargets(track?)` | What can be automated and the ranges. With a track name, the settings of its effects too |

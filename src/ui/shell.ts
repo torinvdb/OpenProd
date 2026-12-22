@@ -27,6 +27,9 @@ import { beatView, modeButton, simple } from "./simple.ts";
 import { songBar } from "./songBar.ts";
 import { seek, view as timeline } from "./arrange.ts";
 import { toggleLoop } from "./studio.ts";
+import { sigItems, sigNow } from "./tempo.ts";
+import { openTogether, others, sharing } from "./together.ts";
+import { position } from "../core/time.ts";
 import { themePanel } from "./themeEditor.ts";
 import { VIEW_INFO } from "./views.ts";
 import { vizPanel } from "./viz.ts";
@@ -45,12 +48,15 @@ function transport() {
   const eng = app.engine, p = app.project;
   // Refresh clip needles when a queued scene actually enters, including a queued stop.
   const pending = app.view === "session" ? p.tracks.map((t) => eng.slot(t.id)).filter((s) => s.queued !== null) : [];
+  const bpm = h("input", { class: "bpm", type: "number", min: 20, max: 300, step: 0.01, value: String(Math.round(eng.bpm * 100) / 100), title: "Tempo in beats per minute. Type, or scroll over it", "aria-label": "Tempo" }) as HTMLInputElement;
   const pos = h("span", { class: "pos", title: "Position: bar, beat, sixteenth" }), time = h("span", { class: "clock" });
   const show = () => {
     const b = eng.beat, count = b < eng.countIn && eng.playing;
-    pos.textContent = count ? `-${Math.ceil(eng.countIn - b)}` : `${Math.floor(b / 4) + 1}.${Math.floor((((b % 4) + 4) % 4)) + 1}.${Math.floor((((b % 1) + 1) % 1) * 4) + 1}`;
+    pos.textContent = count ? `-${Math.ceil(eng.countIn - b)}` : position(eng.mode === "arrange" ? p : { sig: p.sig }, Math.max(0, b)).join(".");
     pos.classList.toggle("count", count);
-    const s = Math.max(0, b) * eng.spb;
+    const s = Math.max(0, eng.time.sec(Math.max(0, b)));
+    // The number follows the song when its tempo changes.
+    if (p.tempo?.length && document.activeElement !== bpm) { const v = String(Math.round(eng.bpm * 10) / 10); if (bpm.value !== v) bpm.value = v; }
     time.textContent = `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
   };
   const tick = () => {
@@ -62,9 +68,8 @@ function transport() {
   show();
   requestAnimationFrame(tick);
   const setBpm = (v: number, undo = true) => { if (undo) app.checkpoint(); eng.setTempo(Math.min(300, Math.max(20, v))); app.changed(); };
-  const bpm = h("input", { class: "bpm", type: "number", min: 20, max: 300, step: 0.01, value: String(Math.round(p.bpm * 100) / 100), title: "Tempo in beats per minute. Type, or scroll over it", "aria-label": "Tempo" }) as HTMLInputElement;
   bpm.addEventListener("change", () => setBpm(Number(bpm.value) || 120));
-  bpm.addEventListener("wheel", (e) => { e.preventDefault(); setBpm(Math.round(p.bpm) - Math.sign(e.deltaY), false); }, { passive: false });
+  bpm.addEventListener("wheel", (e) => { e.preventDefault(); setBpm(Math.round(eng.bpm) - Math.sign(e.deltaY), false); }, { passive: false });
   const keyName = p.key && p.key.scale !== "chromatic" ? `${ROOTS[p.key.root]} ${p.key.scale === "minor" ? "min" : p.key.scale === "major" ? "maj" : SCALE_LABEL[p.key.scale].slice(0, 6)}` : "Key";
   return h("div", { class: "transport", role: "group", "aria-label": "Playback" },
     button(icon("start"), () => seek(0), { class: "tbtn ghost", title: `Go to the start (${showKey(keyOf("start"))})` }),
@@ -73,6 +78,7 @@ function transport() {
     button(icon("rec"), toggleRecord, { class: `tbtn recbtn ${rec.on ? "on" : ""} ${rec.busy ? "disabled" : ""}`, title: `Record on the selected track (${showKey(keyOf("record"))})`, id: "[Transport].record" }),
     h("div", { class: "lcdbox" }, h("div", { class: "lcd-pos" }, pos, time),
       h("label", { class: "lcd-bpm" }, bpm, h("span", null, "BPM")),
+      h("button", { class: "lcd-key lcd-sig", title: "Time signature. Right-click a bar on the ruler to change it partway", onclick: (e: MouseEvent) => { const s = sigNow(), r = (e.currentTarget as HTMLElement).getBoundingClientRect(); popMenu(r.left, r.bottom + 6, sigItems(s.bar, s.sig)); } }, sigNow().sig.join("/")),
       h("button", { class: "lcd-key", title: "The key of the song. Guides the note editor, chords and vocal tuning", onclick: (e: MouseEvent) => keyMenu(e) }, keyName)),
     button(icon("loop"), toggleLoop, { class: `tbtn ghost ${eng.loop ? "on" : ""}`, title: `Loop (${showKey(keyOf("loop"))}). Drag on the ruler to choose where`, id: "[Transport].loop" }),
     button(icon("metro"), () => { eng.metronome = !eng.metronome; app.render(); }, { class: `tbtn ghost ${eng.metronome ? "on" : ""}`, title: `Metronome (${showKey(keyOf("metronome"))})` }),
@@ -143,6 +149,7 @@ export function shell(): HTMLElement {
     songBar(), transport(),
     h("div", { class: "top-right" }, tools(),
       h("button", { class: "searchbtn", title: `Find any command, sound or effect (${showKey(keyOf("search"))})`, onclick: () => openPalette() }, icon("search"), h("span", null, "Search"), h("kbd", null, showKey(keyOf("search")))),
+      button(h("span", null, icon("people"), sharing() ? String(others().length + 1) : ""), () => openTogether(), { class: `tbtn ghost ${sharing() ? "on" : ""}`, title: "Work together" }),
       button(icon("layout"), () => bar.customize("workspace"), { class: "tbtn ghost", title: "Customize the workspace" }),
       button(icon("palette"), () => bar.toggle("theme"), { class: "tbtn ghost", title: "Appearance and themes" }),
       button(icon("gear"), () => bar.toggle("settings"), { class: "tbtn ghost", title: "MIDI, audio, OSC and other apps" })));

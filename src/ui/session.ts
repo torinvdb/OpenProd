@@ -3,12 +3,13 @@ import { app } from "./app.ts";
 import { button, fader, h, icon, knob, peakDb, pickFile, toast } from "./dom.ts";
 import { paintClip } from "./arrange.ts";
 import { meter } from "./mixer.ts";
+import { barLen } from "../core/time.ts";
 import { needle } from "../record.ts";
 import { defaultDrums, defaultSynth, newClip, newTrack, uid, type Clip, type Instrument, type Track } from "../core/project.ts";
 
 export function trackKind(t: Track) {
   if (t.code !== undefined) return "Code";
-  return { synth: "Synth", drums: "Drums", sampler: "Sampler", midi: "MIDI out", audio: "Audio" }[t.instrument.type];
+  return { synth: "Synth", drums: "Drums", sampler: "Sampler", midi: "MIDI out", audio: "Audio", plugin: "Plugin" }[t.instrument.type];
 }
 
 export type TrackType = "audio" | "synth" | "drums" | "sampler" | "code" | "midi";
@@ -79,7 +80,7 @@ export function sessionView(): HTMLElement {
             if (t.code !== undefined) return;
             if (t.instrument.type === "audio") { void loadLoop(t, si); return; }
             app.checkpoint();
-            const c = newClip(`Clip ${si + 1}`, 4, t.hue);
+            const c = newClip(`Clip ${si + 1}`, barLen(app.project.sig), t.hue);
             t.slots[si] = c;
             app.selClip = c.id;
             app.detail = "clip";

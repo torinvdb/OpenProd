@@ -1,8 +1,9 @@
 // Standard MIDI File (type 1) reading and writing.
 import type { Note } from "../core/project.ts";
+import { barAt, barStart, TimeMap, validSig, type SigChange, type TempoPoint } from "../core/time.ts";
 
 export type SmfTrack = { name: string; notes: Note[] };
-export type Smf = { ppq: number; bpm: number; tracks: SmfTrack[] };
+export type Smf = { ppq: number; bpm: number; tracks: SmfTrack[]; sig?: [number, number]; tempo?: TempoPoint[]; sigs?: SigChange[] };
 
 const vlq = (n: number) => {
   const bytes = [n & 0x7f];
@@ -13,9 +14,14 @@ const vlq = (n: number) => {
 export function writeSmf(song: Smf): Uint8Array {
   const ppq = song.ppq;
   const chunks: number[][] = [];
-  const tempo = Math.round(60000000 / song.bpm);
-  const meta = [0, 0xff, 0x51, 3, (tempo >> 16) & 255, (tempo >> 8) & 255, tempo & 255, 0, 0xff, 0x58, 4, 4, 2, 24, 8, 0, 0xff, 0x2f, 0];
-  chunks.push(meta);
+  // The first track carries the tempo and the time signatures. A gliding tempo becomes small steps.
+  const time = new TimeMap(song), bars = { sig: song.sig ?? [4, 4] as [number, number], sigs: song.sigs }, meta: { tick: number; data: number[] }[] = [];
+  for (const b of [0, ...time.bends(0, 1e5)]) { const us = Math.round(60000000 / time.bpm(b)); meta.push({ tick: Math.round(b * ppq), data: [0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255] }); }
+  for (const c of [{ bar: 0, sig: bars.sig }, ...(song.sigs ?? [])]) meta.push({ tick: Math.round(barStart(bars, c.bar) * ppq), data: [0xff, 0x58, 4, c.sig[0], Math.log2(c.sig[1]), 24, 8] });
+  const head: number[] = [];
+  let at = 0;
+  for (const m of meta.sort((a, b) => a.tick - b.tick)) { head.push(...vlq(m.tick - at), ...m.data); at = m.tick; }
+  chunks.push([...head, 0, 0xff, 0x2f, 0]);
   song.tracks.forEach((t, ti) => {
     const ch = ti % 16;
     const evs: { tick: number; data: number[] }[] = [];
@@ -47,7 +53,7 @@ export function readSmf(buf: Uint8Array): Smf {
   if (division & 0x8000) throw new Error("SMPTE time division is not supported");
   const ppq = division;
   let pos = 8 + v.getUint32(4);
-  let bpm = 120;
+  const tempos: { beat: number; bpm: number }[] = [], meters: { beat: number; sig: [number, number] }[] = [];
   const tracks: SmfTrack[] = [];
   for (let t = 0; t < ntracks && pos < buf.length; t++) {
     if (tag(pos) !== "MTrk") break;
@@ -66,7 +72,8 @@ export function readSmf(buf: Uint8Array): Smf {
       const type = status & 0xf0;
       if (status === 0xff) {
         const mt = buf[i++], ml = readVlq();
-        if (mt === 0x51 && ml === 3) bpm = Math.round((60000000 / ((buf[i] << 16) | (buf[i + 1] << 8) | buf[i + 2])) * 100) / 100;
+        if (mt === 0x51 && ml === 3) tempos.push({ beat: tick / ppq, bpm: Math.round((60000000 / ((buf[i] << 16) | (buf[i + 1] << 8) | buf[i + 2])) * 100) / 100 });
+        if (mt === 0x58 && ml >= 2) { const sig = [buf[i], 2 ** buf[i + 1]]; if (validSig(sig)) meters.push({ beat: tick / ppq, sig }); }
         if (mt === 0x03) name = new TextDecoder().decode(buf.subarray(i, i + ml)) || name;
         i += ml;
       } else if (status === 0xf0 || status === 0xf7) {
@@ -84,5 +91,13 @@ export function readSmf(buf: Uint8Array): Smf {
     }
     if (notes.length) tracks.push({ name, notes: notes.sort((a, b) => a.t - b.t) });
   }
-  return { ppq, bpm, tracks };
+  const bpm = tempos.find((t) => t.beat === 0)?.bpm ?? 120, sig = meters.find((m) => m.beat === 0)?.sig ?? [4, 4] as [number, number];
+  // Later events win when two share a place, and repeats say nothing new.
+  const tempo = tempos.sort((a, b) => a.beat - b.beat).filter((t, i, l) => t.beat > 0 && l[i + 1]?.beat !== t.beat && t.bpm !== (l[i - 1]?.bpm ?? 120));
+  const sigs: SigChange[] = [];
+  for (const m of meters.sort((a, b) => a.beat - b.beat)) if (m.beat > 0) {
+    const b = barAt({ sig, sigs }, m.beat);
+    if (m.beat - b.start < 1e-3 && (b.sig[0] !== m.sig[0] || b.sig[1] !== m.sig[1])) sigs.push({ bar: b.bar, sig: m.sig });
+  }
+  return { ppq, bpm, sig, tracks, ...(tempo.length ? { tempo } : {}), ...(sigs.length ? { sigs } : {}) };
 }

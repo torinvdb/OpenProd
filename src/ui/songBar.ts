@@ -1,6 +1,7 @@
 import { generator } from "./generator.ts";
 import { demoProject, type Project } from "../core/project.ts";
-import { parseProject, readBook, saveError, writeSong } from "../io/songs.ts";
+import { deleteSong, openBook, readBook, saveError, writeSong } from "../io/songs.ts";
+import { forget } from "../io/history.ts";
 import { app } from "./app.ts";
 import { button, h, icon } from "./dom.ts";
 import { exportProject, openFile } from "./files.ts";
@@ -18,7 +19,7 @@ export function songBar() {
 function songs(rename = false) {
   const name = h("input", { value: app.project.name, maxLength: 160, "aria-label": "Song name" });
   const message = h("p", { role: "alert" });
-  const list = h("div", { class: "song-list" });
+  const list = h("div", { class: "song-list" }), room = h("p", { class: "muted xs" });
   const dialog = h("dialog", { class: "song-dialog", "aria-label": "Song library" });
   const action = (label: string, fn: () => void | Promise<void>) => button(label, async () => {
     try { await fn(); } catch (e) { message.textContent = e instanceof Error ? e.message : saveError; }
@@ -46,14 +47,23 @@ function songs(rename = false) {
   const refresh = () => {
     const { songs } = readBook();
     list.replaceChildren(...songs.map(s => {
-      const b = action(s.project.name, () => {
+      const b = action(s.name, () => {
         if (app.songId === s.id) { dialog.close(); return; }
-        open(parseProject(JSON.stringify(s.project)), s.id);
+        open(s.project, s.id);
       });
       b.dataset.song = s.id;
-      b.title = "Open " + s.project.name;
+      b.title = "Open " + s.name;
       if (s.id === app.songId) b.setAttribute("aria-current", "true");
-      return b;
+      const drop = action("", async () => {
+        if (!confirm(`Delete "${s.name}" and its earlier versions from this device? This cannot be undone.`)) return;
+        await deleteSong(s.id);
+        await forget(s.id);
+        refresh();
+      });
+      drop.className = "btn xs ghost";
+      drop.title = "Delete " + s.name;
+      drop.append(icon("trash"));
+      return h("div", { class: "song-item" }, b, s.id === app.songId ? null : drop);
     }));
   };
   const apply = action("Rename", () => {
@@ -91,10 +101,16 @@ function songs(rename = false) {
         writeSong({ ...app.project, name: app.project.name + " copy" }, undefined, true, false);
         refresh();
       })),
-    message, h("h3", null, "Open a song"), list,
+    message, h("h3", null, "Open a song"), list, room,
     h("div", { class: "song-line" },
       action("Import project", async () => { dialog.close(); await openFile(); }),
       action("Export project", exportProject)));
+  void navigator.storage?.estimate?.().then(({ usage = 0, quota = 0 }) => {
+    const size = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
+    if (quota) room.textContent = `Songs, recordings and samples use ${size(usage)} on this device. The browser allows up to ${size(quota)}.`;
+  });
+  // Another tab may have saved something since.
+  void openBook().then(refresh, () => { message.textContent = "Song storage unavailable. Export to keep a copy."; });
   try { refresh(); } catch { message.textContent = "Song storage unavailable. Export to keep a copy."; }
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);

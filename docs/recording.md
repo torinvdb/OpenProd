@@ -13,7 +13,17 @@ The recording starts at the bar where the playhead is. It is stored as 24 bit au
 
 ## Takes
 
-Turn on the loop (Ctrl+L, or drag across the ruler) and record. Every pass becomes a take. Pick the best one in the clip editor under **Takes**. Recording again over the same place adds to its takes. To build one part from several takes, split the block and choose a take for each piece.
+Turn on the loop (Ctrl+L, or drag across the ruler) and record. Every pass becomes a take. Recording again over the same place adds to its takes.
+
+## Build one part from the best takes
+
+The clip editor shows a lane for each take under the waveform.
+
+- Drag across a lane to use that stretch of the take. The parts that play are outlined, and joined with a short crossfade.
+- Click a part of a lane to use it for that part only.
+- Click the name of a take to use all of it. The pencil shows a take in Warp and Notes without changing what plays.
+
+![Three takes combined into one](media/takes.png)
 
 ## Line up with the song
 
@@ -33,11 +43,32 @@ Select a block and open **Clip**. The recorded file never changes, so every sett
 | Transpose | Up to an octave up or down without a change of speed |
 | Reverse | Plays it backwards |
 
-Drag the waveform to slide the audio inside the clip.
+In **Move**, drag the waveform to slide the audio inside the clip.
+
+## Fix the timing: Warp
+
+Choose **Warp** above the waveform.
+
+1. Click a moment, such as the start of a word or a hit. This pins it with a marker. Small triangles show where OpenProd hears a new sound.
+2. Drag the marker to the beat where it belongs. The audio on both sides stretches to fit and keeps its pitch. Hold Shift to move it freely.
+3. Right-click a marker to remove it.
+
+**Tighten the timing** does this for every note or hit at once. Pick the nearest 1/4, 1/8 or 1/16. **Halfway** keeps some of the feel.
+
+## Fix the pitch: Notes
+
+Choose **Notes** above the waveform. Every sung or played note shows as a block.
+
+- Drag a block up or down. It lands on the key of the song. Hold Shift to place it freely.
+- Click a block for exact values. **Straighten** takes out drift and vibrato.
+- **Move all onto the key** centers every note at once.
+- Right-click a block to put it back.
+
+![Notes of a vocal, moved one by one](media/notes.png)
 
 ## Vocal tuning
 
-Turn on **Vocal tuning** and set the key of the song. The thin line is the pitch you sang and the thick line is the pitch after tuning. **Amount** sets how far each note moves toward the key. **Speed** goes from slow, which keeps slides and vibrato, to hard, which locks to the note. It works on one voice or one single-note instrument at a time, not on chords or a full mix.
+Turn on **Vocal tuning** and set the key of the song. The thin line is the pitch you sang and the thick line is the pitch after tuning. **Amount** sets how far each note moves toward the key. **Speed** goes from slow, which keeps slides and vibrato, to hard, which locks to the note. It works on one voice or one single-note instrument at a time, not on chords or a full mix. To set single notes by hand, use **Notes**. Notes you moved win over the automatic tuning.
 
 ## Import audio
 

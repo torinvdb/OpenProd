@@ -164,8 +164,11 @@ async function load(ctx: BaseAudioContext, id: string): Promise<AudioBuffer | nu
   return ctx.decodeAudioData(await blob.arrayBuffer());
 }
 
+// Which of our own instruments sustain. For the rest of the library, the player listens to the recording.
+const sustains = (i: LibInst) => i.pack !== "factory" ? undefined : /Pads|Bowed|Reeds|Leads/.test(i.cat) || /organ|lap-steel|sine-sub|warm-bass|reese/.test(i.id);
+
 export function samplerFor(inst: LibInst): SamplerParams {
-  return { root: 60, a: 0.002, r: inst.cat === "Pads" ? 0.8 : 0.35, gain: 0.85, loop: false, zones: inst.zones, name: inst.name };
+  return { root: 60, a: 0.002, r: inst.cat === "Pads" ? 0.8 : 0.35, gain: 0.85, loop: false, zones: inst.zones, name: inst.name, ...(sustains(inst) === undefined ? {} : { hold: sustains(inst) }) };
 }
 
 // ---------- SFZ import ----------

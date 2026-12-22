@@ -1,10 +1,16 @@
 // Project model. Plain JSON so it saves, diffs and travels between devices.
+import type { NoteFx } from "./midi-fx.ts";
+import type { SigChange, TempoPoint } from "./time.ts";
 
 export type Note = { t: number; d: number; p: number; v: number };
 
 // Recorded or imported audio inside a clip. `off` and the fades are in seconds of the source,
 // `bpm` is the tempo the audio was played at. Takes are other passes over the same clip.
-export type Take = { s: string; off: number; name: string };
+// Warp markers pin a point of the source, in seconds, to a beat of the clip.
+export type Mark = { b: number; s: number };
+// A corrected note: from `a` to `b` seconds in the source, moved by `st` semitones. `flat` 0..1 takes out its drift and vibrato.
+export type NoteFix = { a: number; b: number; st: number; flat: number };
+export type Take = { s: string; off: number; name: string; marks?: Mark[]; fix?: NoteFix[] };
 export type ClipAudio = {
   s: string; off: number; gain: number; // dB
   fadeIn: number; fadeOut: number;
@@ -13,7 +19,11 @@ export type ClipAudio = {
   semis?: number; // transpose without changing speed
   reverse?: boolean;
   tune?: { amount: number; speed: number }; // pull a voice toward the key of the song
+  marks?: Mark[];
+  fix?: NoteFix[];
   takes?: Take[];
+  take?: number; // the take the clip shows and edits
+  comp?: { at: number; take: number }[]; // from beat `at` on, play this take
 };
 
 export type Clip = {
@@ -50,21 +60,25 @@ export type DrumPad = { name: string; tune: number; decay: number; level: number
 export type DrumParams = { pads: DrumPad[]; kit?: string };
 // A multisample zone: plays sample `s` for keys lo..hi and velocities vlo..vhi (0..1), tuned from `root`.
 export type Zone = { name?: string; gain?: number; start?: number; end?: number; loop?: boolean; seamMs?: number; s: string; root: number; lo: number; hi: number; vlo: number; vhi: number };
-export type SamplerParams = { layered?: boolean; seamMs?: number; start?: number; end?: number; sample?: string; root: number; a: number; r: number; gain: number; loop: boolean; zones?: Zone[]; name?: string; cutoff?: number };
+export type SamplerParams = { layered?: boolean; seamMs?: number; start?: number; end?: number; hold?: boolean; sample?: string; root: number; a: number; r: number; gain: number; loop: boolean; zones?: Zone[]; name?: string; cutoff?: number };
 export type MidiOutParams = { port: string; channel: number };
 // An audio track plays clips with `audio`. `input` is a device id, empty for the default.
 export type AudioParams = { input: string; mono: boolean; monitor: boolean };
 
+// A plugin made for browsers (Web Audio Modules 2), loaded from its web address.
+export type PluginRef = { url: string; name: string; state?: unknown };
+
 export type Instrument =
+  | { type: "plugin"; params: PluginRef }
   | { type: "synth"; params: SynthParams }
   | { type: "drums"; params: DrumParams }
   | { type: "sampler"; params: SamplerParams }
   | { type: "midi"; params: MidiOutParams }
   | { type: "audio"; params: AudioParams };
 
-export type FxType = "eq" | "filter" | "comp" | "drive" | "delay" | "reverb" | "chorus" | "crusher" | "duck" | "gate" | "phaser" | "tremolo" | "width" | "limiter";
+export type FxType = "eq" | "filter" | "comp" | "drive" | "delay" | "reverb" | "chorus" | "crusher" | "duck" | "gate" | "phaser" | "tremolo" | "width" | "limiter" | "plugin";
 // `key` is the track a ducker listens to.
-export type Fx = { id: string; type: FxType; on: boolean; p: Record<string, number>; key?: string };
+export type Fx = { id: string; type: FxType; on: boolean; p: Record<string, number>; key?: string; plugin?: PluginRef };
 
 // `off` is how far into the clip the block starts, in beats.
 export type Placement = { clip: string; start: number; len: number; off?: number };
@@ -80,6 +94,7 @@ export type Track = {
   hue: number;
   instrument: Instrument;
   group?: GroupId;
+  noteFx?: NoteFx[]; // before the instrument
   fx: Fx[];
   vol: number; // dB
   pan: number;
@@ -102,9 +117,11 @@ export type Project = {
   groups?: Partial<Record<GroupId, Subgroup>>;
   version: 1;
   name: string;
-  bpm: number;
+  bpm: number; // at the start
+  tempo?: TempoPoint[]; // changes along the timeline
   swing: number;
-  sig: [number, number];
+  sig: [number, number]; // at the start
+  sigs?: SigChange[];
   scenes: string[];
   tracks: Track[];
   master: { vol: number; glue: number; ceiling: number; eqLow: number; eqHigh: number };
@@ -115,7 +132,9 @@ export type Project = {
 };
 
 let counter = 0;
-export const uid = (p = "x") => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
+// The random part keeps two people who edit the same song from making the same id.
+const salt = Math.random().toString(36).slice(2, 5);
+export const uid = (p = "x") => `${p}${Date.now().toString(36)}${(counter++).toString(36)}${salt}`;
 
 export const defaultSynth = (): SynthParams => ({
   wave1: "sawtooth", wave2: "square", mix: 0.35, detune: 7, octave2: 0,
@@ -185,8 +204,8 @@ export function demoProject(): Project {
   const keys = newTrack("Keys", { type: "synth", params: { ...defaultSynth(), wave1: "sawtooth", wave2: "sawtooth", unison: 3, spread: 18, cutoff: 3200, a: 0.02, r: 0.6, s: 0.7, gain: 0.45 } }, 280, scenes.length);
   const chord = (t: number, ps: number[], d = 2) => ps.map((p) => ({ t, d, p, v: 0.6 }));
   const prog = [...chord(0, [57, 60, 64]), ...chord(2, [53, 57, 60]), ...chord(4, [55, 59, 62]), ...chord(6, [52, 55, 59])];
-  keys.slots[0] = newClip("Chords", 8, 280, prog);
-  keys.slots[2] = newClip("Chords", 8, 280, prog);
+  keys.slots[0] = newClip("Chords", 8, 280, prog.map((n) => ({ ...n })));
+  keys.slots[2] = newClip("Chords", 8, 280, prog.map((n) => ({ ...n })));
   keys.slots[3] = newClip("Pad", 8, 280, prog.map((n) => ({ ...n, d: 2 })));
   keys.sendA = 0.35;
   keys.fx.push({ id: uid("f"), type: "delay", on: true, p: { time: 0.75, feedback: 0.35, mix: 0.25, pingpong: 1 } });

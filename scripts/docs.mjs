@@ -10,7 +10,7 @@ const OUT = join(ROOT, "dist", "docs");
 
 export const NAV = [
   ["Start", [["index", "Overview"], ["install", "Install and run"], ["interface", "The interface"], ["example-songs", "Example songs"]]],
-  ["Make music", [["session", "Session: clips and scenes"], ["recording", "Recording audio"], ["keyboard", "Playing and recording notes"], ["arrangement", "Arrangement and automation"], ["instruments", "Instruments and sounds"], ["mixer", "Mixer and effects"], ["live-coding", "Live coding"]]],
+  ["Make music", [["session", "Session: clips and scenes"], ["recording", "Recording audio"], ["keyboard", "Playing and recording notes"], ["arrangement", "Arrangement and automation"], ["instruments", "Instruments and sounds"], ["mixer", "Mixer and effects"], ["plugins", "Plugins"], ["live-coding", "Live coding"], ["together", "Working together"]]],
   ["Finish", [["mastering", "Mastering"], ["export", "Export and formats"]]],
   ["DJ", [["dj", "Decks, sync and mixing"], ["library", "Library, playlists and USB"]]],
   ["Connect", [["integrations", "DAWs, DJ software, hardware"]]],

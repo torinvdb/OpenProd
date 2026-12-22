@@ -33,6 +33,7 @@ const paths = {
 } as const;
 
 export function choices(open: (route: Route, e: MouseEvent) => void) {
+  if (location.hash.startsWith("#join=")) return h("p", { class: "resume" }, "Someone invited you to work on a song together. Start the studio to join.");
   let saved;
   try { saved = lastSong()?.project; } catch {
     return h("p", { role: "alert" }, "Song storage could not be read. Export your work before leaving.");

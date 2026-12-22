@@ -11,7 +11,7 @@ OpenProd talks to other music software and hardware through open formats and pro
 | Ableton Live, FL Studio, Logic Pro, Pro Tools, GarageBand | Export stems (one 24-bit WAV per track, all the same length so they line up at bar 1) and a MIDI file of the arrangement |
 | Any DAW, live | Add a MIDI out track and route it through a virtual MIDI port (IAC Driver on macOS, loopMIDI on Windows, ALSA on Linux). Send MIDI clock from Connections so the DAW follows OpenProd's tempo and transport, or tick "Follow incoming MIDI clock" to follow the DAW. |
 
-Import: `.dawproject` (notes, tempo, mixer; plugins and audio clips are listed but not loaded) and `.mid` files.
+Import: `.dawproject` (notes, tempo changes, time signatures, markers, mixer; plugins and audio clips are listed but not loaded) and `.mid` files.
 
 ## DJ software
 
@@ -55,6 +55,6 @@ The bridge listens on 127.0.0.1 and only accepts connections from localhost page
 ## Not yet
 
 - **Ableton Link.** Browsers cannot open the UDP sockets Link needs. Planned through the bridge.
-- **Plugins (VST, AU, CLAP).** Browsers cannot load native plugins. WebCLAP and WAM 2 are the candidates.
+- **Plugins (VST, AU, CLAP).** Browsers cannot load native plugins. OpenProd runs browser plugins instead (Web Audio Modules 2). See [Plugins](plugins.md).
 - **Serato crates and cue points in file tags.** Use Rekordbox XML or M3U for now.
 - **HID controllers** (some Native Instruments and Pioneer units) need WebHID support and per-device code.

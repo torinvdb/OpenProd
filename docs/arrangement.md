@@ -28,6 +28,22 @@ Press play in this view. If the clip grid was playing, a button offers to switch
 
 Drag a track's header to change the order. Right-click it to duplicate, delete or recolor the track.
 
+## Tempo changes
+
+1. Click **Tempo** above the timeline. A tempo row opens at the top.
+2. Click in the row to change the tempo from there on. Higher is faster. Drag a point to move it.
+3. Right-click a point to type an exact tempo, or choose **Glide to the next point** for a steady change.
+
+You can also right-click the ruler and choose **Tempo from bar...**. Audio clips that follow the tempo stretch along with every change and keep their pitch. **Clear** goes back to one tempo.
+
+## Time signatures
+
+Click the signature at the top (4/4) to change it for the whole song. To change it partway, right-click a bar on the ruler and choose **Time signature from bar...**. The grid, the metronome, the count-in and the bar numbers follow. **Another...** takes any signature such as 11/8.
+
+The clip grid always uses the first signature. MIDI and DAWproject files keep tempo changes and signatures.
+
+![Tempo changes and time signatures](media/tempo.png)
+
 ## Automation
 
 Automation changes a setting over time: open a filter over 16 bars, fade a pad in, throw a vocal into the reverb on the last beat.

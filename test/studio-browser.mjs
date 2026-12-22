@@ -44,7 +44,7 @@ test("records a take, loops for more takes, and plays them back", async (t) => {
   const two = (await clips(page))[1];
   assert.ok(two.takes >= 2, `${two.takes} takes`);
   assert.deepEqual(two.lane.at(-1), [8, 4]);
-  assert.ok((await page.locator(".take").count()) >= 2);
+  assert.ok((await page.locator(".comp-lane").count()) >= 2);
   assert.deepEqual(errors, []);
 });
 

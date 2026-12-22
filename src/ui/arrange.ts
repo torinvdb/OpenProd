@@ -1,10 +1,13 @@
 import { safeHue } from "./theme.ts";
+import { whoIsOn } from "./together.ts";
 import { app } from "./app.ts";
 import { button, h, icon, select } from "./dom.ts";
 import { addTrack, trackKind } from "./session.ts";
 import { clipOf, newClip, uid, unroll, type AutoLane, type AutoTarget, type Clip, type Placement, type Track } from "../core/project.ts";
 import { autoSpec, targetsFor, tidy } from "../core/automation.ts";
-import { fadeAt, speedOf } from "../core/clip-audio.ts";
+import { fadeAt, pieces } from "../core/clip-audio.ts";
+import { barAt, barLen, ceilBar, flatTime, floorBar, roundBar, timeMap } from "../core/time.ts";
+import { barGrid, barNumbers, barStep, plainBars, rulerMenu, tempoHead, tempoLane } from "./tempo.ts";
 import { dbToGain } from "../core/util.ts";
 import { carve, makeUnique, split, sweep } from "./lanes.ts";
 import { drawWave } from "./wave.ts";
@@ -21,7 +24,10 @@ const autoTarget = new Map<string, AutoTarget>();
 export const picked = new Set<Placement>();
 let board: { track: number; from: string; start: number; pl: Placement; clip: Clip }[] = [];
 
-const snapTo = (b: number, free = false, f = Math.round) => (free || !view.snap ? Math.round(b * 96) / 96 : f(b / view.snap) * view.snap);
+const snapTo = (b: number, free = false, f = Math.round) => free || !view.snap ? Math.round(b * 96) / 96
+  : view.snap === 4 ? (f === Math.floor ? floorBar : f === Math.ceil ? ceilBar : roundBar)(app.project, b) : f(b / view.snap) * view.snap;
+let tempoOpen: boolean | null = null; // null: shown when the song has tempo changes
+export function toggleTempo() { tempoOpen = !(tempoOpen ?? !!app.project.tempo?.length); app.render(); }
 const ownerOf = (pl: Placement) => app.project.tracks.find((t) => t.lane.includes(pl));
 const kindOf = (t: Track) => (t.instrument.type === "audio" ? "audio" : t.instrument.type === "drums" ? "drums" : "notes");
 
@@ -34,6 +40,9 @@ export function arrangeView(): HTMLElement {
   const heads = h("div", { class: "lane-heads" }, h("div", { class: `ruler-pad ${p.markers?.length ? "marked" : ""}` },
     button(h("span", null, icon("plus"), "Track"), (e) => trackMenu(e), { class: "xs", title: "Add a track" })));
   const canvas = h("div", { class: "lanes", style: `width:${width}px;--z:${zoom}px;--every:${barStep(zoom)}` });
+  if (!plainBars()) { canvas.classList.add("odd"); canvas.append(barGrid(beats, zoom, barStep(zoom))); }
+  const showTempo = tempoOpen ?? !!p.tempo?.length;
+  if (showTempo) { heads.append(tempoHead(toggleTempo)); canvas.append(tempoLane(width, zoom, (b, free) => snapTo(b, free))); }
   const ruler = rulerEl(beats);
   if (eng.loop) canvas.append(h("div", { class: "loop-tint", style: `left:${eng.loop[0] * zoom}px;width:${(eng.loop[1] - eng.loop[0]) * zoom}px` }));
 
@@ -97,7 +106,8 @@ export function arrangeView(): HTMLElement {
     h("label", { class: "tool-lab", title: "Blocks and points line up to this. Hold Shift to move freely" }, icon("magnet"), "Snap ", select(String(view.snap), SNAPS, (v) => { view.snap = Number(v); localStorage.setItem("openprod-snap", v); app.render(); }, "xs")),
     button(h("span", null, icon("cut"), "Split"), splitPicked, { class: "sm ghost", title: `Split at the playhead (${showKey(keyOf("split"))})` }),
     button(h("span", null, icon("copy"), "Duplicate"), duplicatePicked, { class: "sm ghost", title: `Repeat the selected blocks after themselves (${showKey(keyOf("duplicate"))})` }),
-    button(h("span", null, icon("flag"), "Marker"), () => addMarker(Math.floor(eng.beat / 4) * 4), { class: "sm ghost", title: "Name this point in the song" }),
+    button(h("span", null, icon("flag"), "Marker"), () => addMarker(floorBar(p, Math.max(0, eng.beat))), { class: "sm ghost", title: "Name this point in the song" }),
+    button(h("span", null, icon("metro"), "Tempo"), toggleTempo, { class: `sm ghost ${showTempo ? "on" : ""}`, title: "Show the tempo row, for tempo changes along the song" }),
     button(h("span", null, icon("sliders"), "Automation"), () => toggleAutomation(), { class: `sm ghost ${showAuto.has(app.selTrack) ? "on" : ""}`, title: "Show curves for the selected track" }),
     h("span", { class: "grow" }),
     button("Capture scenes", () => captureScenes(), { class: "sm ghost", title: "Lay out every scene from the clip grid in order, 8 bars each" }),
@@ -136,44 +146,42 @@ function trackMenu(e: MouseEvent) {
   popMenu(r.left, r.bottom + 4, ([["audio", "Audio", "Record or import"], ["synth", "Synth", ""], ["drums", "Drums", ""], ["sampler", "Sampler", ""], ["code", "Code", "Patterns"], ["midi", "MIDI out", "Hardware"]] as const).map(([k, label, hint]) => ({ label, hint, run: () => addTrack(k) })));
 }
 
-// Bars between two numbers on the ruler, so they never crowd.
-function barStep(zoom: number) { let n = 1; while (n * 4 * zoom < 44) n *= 2; return n; }
-
 function rulerEl(beats: number) {
   const zoom = view.zoom, eng = app.engine, p = app.project;
-  const ruler = h("div", { class: `ruler ${p.markers?.length ? "marked" : ""}`, style: `width:${beats * zoom}px`, title: "Click to move the playhead, drag to loop, double-click to add a marker" });
-  const every = barStep(zoom);
-  for (let b = 0; b < beats; b += 4 * every) ruler.append(h("span", { class: "bar-no", style: `left:${b * zoom}px` }, String(b / 4 + 1)));
+  const ruler = h("div", { class: `ruler ${p.markers?.length ? "marked" : ""}`, style: `width:${beats * zoom}px`, title: "Click to move the playhead, drag to loop, double-click to add a marker, right-click for time signature and tempo" });
+  ruler.append(...barNumbers(beats, zoom));
   if (eng.loop) ruler.append(h("div", { class: "loopbar", style: `left:${eng.loop[0] * zoom}px;width:${(eng.loop[1] - eng.loop[0]) * zoom}px` }));
   for (const m of p.markers ?? []) {
     const el = h("button", { class: "marker", style: `left:${m.beat * zoom}px`, title: `${m.name}. Click to jump, right-click for more` }, m.name);
     el.addEventListener("pointerdown", (e) => e.stopPropagation());
     el.addEventListener("click", () => seek(m.beat));
     el.addEventListener("dblclick", (e) => e.stopPropagation());
-    el.addEventListener("contextmenu", (e) => { e.preventDefault(); popMenu(e.clientX, e.clientY, [
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); popMenu(e.clientX, e.clientY, [
       { label: "Rename", run: () => ask("Marker name", m.name, (v) => { app.checkpoint(); m.name = v; app.changed(); }) },
       { label: "Loop this section", run: () => { const next = (p.markers ?? []).map((x) => x.beat).filter((b) => b > m.beat).sort((a, b) => a - b)[0] ?? app.arrangementBeats(); if (next > m.beat) { eng.loop = [m.beat, next]; app.render(); } } },
       { label: "Delete", bad: true, run: () => { app.checkpoint(); p.markers = p.markers!.filter((x) => x !== m); app.changed(); } }]); });
     ruler.append(el);
   }
-  ruler.addEventListener("dblclick", (e) => addMarker(Math.floor((e.clientX - ruler.getBoundingClientRect().left) / zoom / 4) * 4));
+  const under = (e: MouseEvent) => Math.max(0, (e.clientX - ruler.getBoundingClientRect().left) / zoom);
+  ruler.addEventListener("dblclick", (e) => addMarker(floorBar(p, under(e))));
+  ruler.addEventListener("contextmenu", (e) => { e.preventDefault(); rulerMenu(e, under(e), addMarker); });
   ruler.addEventListener("pointerdown", (e) => {
     if (e.button) return;
-    const r = ruler.getBoundingClientRect(), at = (x: number, f = Math.floor) => Math.max(0, f((x - r.left) / zoom / 4) * 4);
-    const a = at(e.clientX), x0 = e.clientX;
+    const r = ruler.getBoundingClientRect(), at = (x: number, f = floorBar) => Math.max(0, f(p, (x - r.left) / zoom));
+    const a = at(e.clientX), next = ceilBar(p, a + 0.01), x0 = e.clientX;
     let live: HTMLElement | null = null, end = a;
     ruler.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
       if (Math.abs(ev.clientX - x0) < 5 && !live) return;
       if (!live) { ruler.querySelector(".loopbar")?.remove(); ruler.append((live = h("div", { class: "loopbar" }))); }
-      end = ev.clientX >= x0 ? at(ev.clientX, Math.ceil) : at(ev.clientX);
-      const lo = Math.min(a, end), hi = Math.max(end, end < a ? a + 4 : a + 4);
+      end = ev.clientX >= x0 ? at(ev.clientX, ceilBar) : at(ev.clientX);
+      const lo = Math.min(a, end), hi = Math.max(end, next);
       live.style.left = `${lo * zoom}px`; live.style.width = `${(hi - lo) * zoom}px`;
     };
     ruler.addEventListener("pointermove", move);
     ruler.addEventListener("pointerup", () => {
       ruler.removeEventListener("pointermove", move);
-      if (live) { eng.loop = [Math.min(a, end), Math.max(end, a + 4)]; app.render(); }
+      if (live) { eng.loop = [Math.min(a, end), Math.max(end, next)]; app.render(); }
       else seek(snapTo((x0 - r.left) / zoom, false, Math.floor));
     }, { once: true });
   });
@@ -200,7 +208,7 @@ function addMarker(beat: number) {
 
 function headEl(t: Track) {
   const el = h("div", { class: `lane-head ${t.id === app.selTrack ? "sel" : ""}`, style: `--hue:${safeHue(t.hue)}`, "data-track": t.id, onclick: () => { app.selTrack = t.id; app.render(); } },
-    h("div", { class: "lh-text" }, h("div", { class: "tname", title: "Double-click to rename", ondblclick: () => ask("Track name", t.name, (v) => { app.checkpoint(); t.name = v; app.changed(); }) }, t.name), h("div", { class: "tkind" }, trackKind(t))),
+    h("div", { class: "lh-text" }, h("div", { class: "tname", title: "Double-click to rename", ondblclick: () => ask("Track name", t.name, (v) => { app.checkpoint(); t.name = v; app.changed(); }) }, t.name), h("div", { class: "tkind" }, trackKind(t), ...whoIsOn(t.id))),
     h("div", { class: "row" },
       t.instrument.type === "audio" ? h("span", { class: `arm ${t.id === app.selTrack ? "on" : ""}`, title: "Selected audio tracks record when you press Record" }, icon("mic")) : null,
       button("M", (e) => { e.stopPropagation(); t.mute = !t.mute; app.changed({ mix: true }); }, { class: `xs ${t.mute ? "on warn" : ""}`, title: "Mute" }),
@@ -281,9 +289,9 @@ function laneEvents(lane: HTMLElement, t: Track) {
   lane.addEventListener("dblclick", (e) => {
     if ((e.target as HTMLElement).closest(".block") || t.code !== undefined) return;
     if (t.instrument.type === "audio") return;
-    const start = snapTo(beatAt(e.clientX), false, (x) => Math.floor(x / 4 * Math.max(view.snap, 0.25)) * 4 / Math.max(view.snap, 0.25)), room = Math.min(...t.lane.map((p) => p.start).filter((s) => s > start), start + 8) - start;
+    const start = floorBar(app.project, beatAt(e.clientX)), bar = ceilBar(app.project, start + 0.01) - start, room = Math.min(...t.lane.map((p) => p.start).filter((s) => s > start), start + bar) - start;
     app.checkpoint();
-    const clip = newClip("New clip", Math.max(1, Math.min(4, room)), t.hue), pl = { clip: clip.id, start, len: clip.len };
+    const clip = newClip("New clip", Math.max(1, Math.min(bar, room)), t.hue), pl = { clip: clip.id, start, len: clip.len };
     (t.pool ??= []).push(clip);
     t.lane.push(pl);
     picked.clear(); picked.add(pl);
@@ -335,25 +343,24 @@ function liveBlock(t: Track) {
   return el;
 }
 
-// Seconds of the source heard at `beat` beats into the clip.
-export const sourceAt = (c: Clip, beat: number) => c.audio!.off + beat * app.engine.spb * speedOf(c.audio!, app.project.bpm);
-
-export function paintClip(cv: HTMLCanvasElement, c: Clip, pl: { len: number; off?: number }, w: number, hh: number, color: string) {
+export function paintClip(cv: HTMLCanvasElement, c: Clip, pl: { len: number; off?: number; start?: number }, w: number, hh: number, color: string) {
   const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.min(8000, Math.max(1, w * dpr));
   cv.width = cw; cv.height = Math.max(1, hh * dpr);
   const g = cv.getContext("2d")!, k = cw / pl.len;
   g.fillStyle = color;
   if (c.audio) {
-    const buf = app.samples.get(c.audio.s);
-    if (!buf) return;
-    const a = c.audio, spb = app.engine.spb, off = pl.off ?? 0, gain = dbToGain(a.gain) * 1.15;
+    const a = c.audio, off = pl.off ?? 0, gain = dbToGain(a.gain) * 1.15, time = pl.start === undefined ? flatTime(app.project.bpm) : timeMap(app.project);
     for (let o = Math.floor(off / c.len) * c.len - off; o < pl.len; o += c.len) {
-      const s = Math.max(0, o), e = Math.min(pl.len, o + c.len);
+      const s = Math.max(0, o), e = Math.min(pl.len, o + c.len), base = (pl.start ?? 0) + o, t0 = time.sec(base + s - o), len = time.sec(base + e - o) - t0;
       if (e <= s) continue;
-      let f = sourceAt(c, s - o), t = sourceAt(c, e - o);
-      if (a.reverse) { f = buf.duration - f; t = buf.duration - t; }
-      const env = (x: number) => fadeAt(a, x * (e - s) * spb, (e - s) * spb);
-      drawWave(g, buf, f, t, s * k, 0, (e - s) * k, cv.height, gain, env);
+      for (const pc of pieces(a, c.len, base, time)) {
+        const x0 = Math.max(s, o + pc.from), x1 = Math.min(e, o + pc.to), buf = app.samples.get(pc.part.audio.s);
+        if (x1 <= x0 || !buf) continue;
+        const at = (x: number) => pc.s0 + ((x - o - pc.from) / (pc.to - pc.from)) * (pc.s1 - pc.s0), flip = (v: number) => (a.reverse ? buf.duration - v : v);
+        const s0 = time.sec(base + x0 - o) - t0, s1 = time.sec(base + x1 - o) - t0;
+        drawWave(g, buf, flip(at(x0)), flip(at(x1)), x0 * k, 0, (x1 - x0) * k, cv.height, gain, (x) => fadeAt(a, s0 + x * (s1 - s0), len));
+        if (pc.part.from > 0 && pc.from === pc.part.from && x0 === o + pc.from) { g.globalAlpha = 0.5; g.fillRect(x0 * k, 0, dpr, cv.height); g.globalAlpha = 1; }
+      }
       if (o > 0) { g.globalAlpha = 0.35; g.fillRect(s * k, 0, dpr, cv.height); g.globalAlpha = 1; }
     }
     return;
@@ -381,7 +388,7 @@ function block(t: Track, pl: Placement, rows: Row[]) {
   requestAnimationFrame(paint);
   if (a) {
     // Fades: drag the two dots along the top edge.
-    const spb = app.engine.spb, len = Math.min(pl.len, clip!.len) * spb;
+    const spb = 60 / timeMap(app.project).bpm(pl.start), len = Math.min(pl.len, clip!.len) * spb;
     for (const side of ["fadeIn", "fadeOut"] as const) {
       const dot = h("div", { class: `fade ${side}`, title: side === "fadeIn" ? "Drag to fade in" : "Drag to fade out" });
       const put = () => { const px = (a[side] / spb) * view.zoom; dot.style[side === "fadeIn" ? "left" : "right"] = `${Math.max(2, px - 4)}px`; };
@@ -534,10 +541,11 @@ function captureScenes() {
   if (p.tracks.some((t) => t.lane.length) && !confirm("This replaces what is on the timeline. Go on? You can undo it.")) return;
   app.checkpoint();
   for (const t of p.tracks) t.lane = [];
+  const long = 8 * barLen(p.sig);
   p.scenes.forEach((_, si) => {
     for (const t of p.tracks) {
       const c = t.slots[si];
-      if (c) t.lane.push({ clip: c.id, start: si * 32, len: 32 });
+      if (c) t.lane.push({ clip: c.id, start: si * long, len: long });
     }
   });
   app.changed();
@@ -575,7 +583,7 @@ function autoLane(t: Track, target: AutoTarget, width: number) {
       : [[0, spec.rest], [width / zoom, spec.rest]] as [number, number][];
     const at = line.map(([b, v]) => `${b * zoom},${toY(v, H)}`).join(" ");
     svg.innerHTML = (pts.length ? `<polygon points="0,${H} ${at} ${width},${H}"/>` : "") + `<polyline class="${pts.length ? "" : "rest"}" points="${at}"/>` +
-      pts.map(([b, v], i) => `<circle data-i="${i}" cx="${b * zoom}" cy="${toY(v, H)}" r="5"><title>${fmt(v)} at bar ${(b / 4 + 1).toFixed(2)}</title></circle>`).join("");
+      pts.map(([b, v], i) => `<circle data-i="${i}" cx="${b * zoom}" cy="${toY(v, H)}" r="5"><title>${fmt(v)} at bar ${barAt(app.project, b).bar + 1}</title></circle>`).join("");
   };
   requestAnimationFrame(draw);
   el.addEventListener("contextmenu", (e) => e.preventDefault());

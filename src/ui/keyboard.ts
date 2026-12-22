@@ -1,4 +1,5 @@
 import { app } from "./app.ts";
+import { barAt, barLen, floorBar } from "../core/time.ts";
 import { button, h, icon, select } from "./dom.ts";
 import { newClip, type Clip, type Note, type Placement, type Track } from "../core/project.ts";
 import { carve } from "./lanes.ts";
@@ -45,9 +46,9 @@ function recordTarget(trackId: string): { clip: Clip; start: number } | null {
   if (s.playing !== null && t.slots[s.playing]) return { clip: t.slots[s.playing]!, start: s.startBeat };
   let i = t.slots.findIndex((c) => !c);
   if (i < 0) { i = t.slots.length; for (const tr of app.project.tracks) tr.slots.push(null); app.project.scenes.push(`Scene ${i + 1}`); }
-  const clip = newClip("Recorded", 16, t.hue);
+  const bar = barLen(app.project.sig), clip = newClip("Recorded", 4 * bar, t.hue);
   t.slots[i] = clip;
-  s.playing = i; s.queued = null; s.startBeat = Math.floor(eng.beat / 4) * 4;
+  s.playing = i; s.queued = null; s.startBeat = Math.floor(eng.beat / bar) * bar;
   app.selClip = clip.id;
   app.changed();
   return { clip, start: s.startBeat };
@@ -60,7 +61,7 @@ function timelineTarget(t: Track): { clip: Clip; start: number } | null {
   if (beat < -0.2) return null; // still counting in
   if (!keys.checkpointed) { app.checkpoint(); keys.checkpointed = true; growing = null; }
   if (growing?.track !== t.id || !t.lane.includes(growing.pl) || beat < growing.pl.start - 0.2) {
-    const start = eng.loop ? eng.loop[0] : Math.max(0, Math.floor(beat / 4 + 0.02) * 4), len = eng.loop ? eng.loop[1] - eng.loop[0] : 4;
+    const start = eng.loop ? eng.loop[0] : floorBar(app.project, Math.max(0, beat + 0.08)), len = eng.loop ? eng.loop[1] - eng.loop[0] : barAt(app.project, start).len;
     const clip = newClip("Recorded", len, t.hue), pl: Placement = { clip: clip.id, start, len };
     carve(t, start, start + len);
     (t.pool ??= []).push(clip);
@@ -71,8 +72,9 @@ function timelineTarget(t: Track): { clip: Clip; start: number } | null {
   }
   const { clip, pl } = growing!;
   if (beat > pl.start + pl.len - 0.13 && !eng.loop) {
-    carve(t, pl.start + pl.len, pl.start + pl.len + 4);
-    clip.len = pl.len += 4;
+    const end = pl.start + pl.len, more = barAt(app.project, end).len;
+    carve(t, end, end + more);
+    clip.len = pl.len += more;
     app.changed();
   }
   return { clip, start: pl.start };

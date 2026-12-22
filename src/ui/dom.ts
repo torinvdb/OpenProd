@@ -26,9 +26,14 @@ function append(el: Node, children: Child[]) {
 
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
 
-export type IconName = "play" | "stop" | "rec" | "loop" | "metro" | "plus" | "x" | "gear" | "up" | "down" | "right" | "power" | "save" | "folder" | "sync" | "headphones" | "side" | "palette" | "sliders" | "undo" | "redo" | "midi" | "piano" | "wave" | "sequence" | "soundwave" | "synth" | "harp" | "drums" | "sample" | "eq" | "comp" | "drive" | "filter" | "delay" | "reverb" | "chorus" | "crusher" | "mic" | "search" | "grid" | "arrange" | "mixer" | "code" | "disc" | "master" | "cut" | "copy" | "magnet" | "pointer" | "pencil" | "more" | "start" | "layout" | "export" | "duck" | "gate" | "limiter" | "phaser" | "tremolo" | "width" | "note" | "flag" | "clock" | "tuner" | "keyboard" | "trash" | "link";
+export type IconName = "plugin" | "arp" | "chord" | "scale" | "people" | "play" | "stop" | "rec" | "loop" | "metro" | "plus" | "x" | "gear" | "up" | "down" | "right" | "power" | "save" | "folder" | "sync" | "headphones" | "side" | "palette" | "sliders" | "undo" | "redo" | "midi" | "piano" | "wave" | "sequence" | "soundwave" | "synth" | "harp" | "drums" | "sample" | "eq" | "comp" | "drive" | "filter" | "delay" | "reverb" | "chorus" | "crusher" | "mic" | "search" | "grid" | "arrange" | "mixer" | "code" | "disc" | "master" | "cut" | "copy" | "magnet" | "pointer" | "pencil" | "more" | "start" | "layout" | "export" | "duck" | "gate" | "limiter" | "phaser" | "tremolo" | "width" | "note" | "flag" | "clock" | "tuner" | "keyboard" | "trash" | "link";
 export function iconPath(name: IconName) {
   const paths: Record<IconName, string> = {
+    plugin: "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3",
+    arp: "M3 18h4v-4h4v-4h4V6h6M19 3l3 3-3 3",
+    chord: "M4 7h16M4 12h16M4 17h16M8 4v16",
+    scale: "M3 20h5v-4h4v-4h4V8h5V4",
+    people: "M8.5 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM3 20c0-4 2.5-6 5.5-6s5.5 2 5.5 6M16 6a2.5 2.5 0 0 1 0 5M17 14c2.5.5 4 2.5 4 6",
     mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8",
     search: "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5 21 21",
     grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",

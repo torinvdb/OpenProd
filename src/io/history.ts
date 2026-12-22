@@ -40,3 +40,8 @@ export async function versions(song: string): Promise<Version[]> {
   const st = (await open()).transaction("versions").objectStore("versions");
   return ((await done(st.index("song").getAll(song))) as Version[]).sort((a, b) => b.at - a.at);
 }
+
+export async function forget(song: string) {
+  const all = await versions(song), st = (await open()).transaction("versions", "readwrite").objectStore("versions");
+  for (const v of all) st.delete(v.id!);
+}

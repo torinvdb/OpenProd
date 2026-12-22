@@ -10,9 +10,12 @@ import { browser, toggleBrowser } from "./browser.ts";
 import { keys as kbd, toggleKeys } from "./keyboard.ts";
 import { openPalette } from "./palette.ts";
 import { addTrack, type TrackType } from "./session.ts";
-import { deleteTrack, duplicateTrack, picked, seek, toggleAutomation } from "./arrange.ts";
+import { deleteTrack, duplicateTrack, picked, seek, toggleAutomation, toggleTempo } from "./arrange.ts";
 import { recPrefs, rec, saveRecPrefs, toggleRecord } from "./recording.ts";
+import { pluginDialog } from "./plugins.ts";
+import { openTogether, sharing } from "./together.ts";
 import { openTuner } from "./tuner.ts";
+import { barAt, barStart } from "../core/time.ts";
 import { openHistory } from "./history.ts";
 
 const VIEW_KEYS: Record<View, string> = { session: "1", arrange: "2", code: "3", mix: "4", dj: "5", master: "6", sound: "7" };
@@ -21,7 +24,7 @@ export function toggleLoop() {
   const eng = app.engine, blocks = [...picked];
   if (eng.loop) eng.loop = null;
   else if (blocks.length) eng.loop = [Math.min(...blocks.map((b) => b.start)), Math.max(...blocks.map((b) => b.start + b.len))];
-  else { const a = Math.floor(eng.beat / 4) * 4; eng.loop = [Math.max(0, a), Math.max(0, a) + 16]; }
+  else { const p = app.project, b = barAt(p, Math.max(0, eng.beat)); eng.loop = [b.start, barStart(p, b.bar + 4)]; }
   eng.resync();
   app.render();
 }
@@ -46,6 +49,8 @@ export function studioActions() {
     { id: "mute", label: "Mute track", group: "Tracks", keys: "shift+m", run: () => { const t = app.track; if (t) { t.mute = !t.mute; app.changed({ mix: true }); } }, on: () => !!app.track?.mute },
     { id: "solo", label: "Solo track", group: "Tracks", keys: "shift+s", run: () => { const t = app.track; if (t) { t.solo = !t.solo; app.changed({ mix: true }); } }, on: () => !!app.track?.solo },
     { id: "automation", label: "Show automation", group: "Tracks", icon: "sliders", keys: "shift+a", run: () => toggleAutomation() },
+    { id: "tempo-lane", label: "Tempo and time signature changes", group: "Tracks", icon: "metro", run: () => { app.view = "arrange"; toggleTempo(); }, hint: "bpm ritardando accelerando meter" },
+    { id: "plugin", label: "Add a plugin", group: "Tracks", icon: "plugin", run: pluginDialog, hint: "vst au wam web audio module effect instrument" },
     { id: "undo", label: "Undo", group: "Edit", icon: "undo", keys: "mod+z", run: () => app.undo() },
     { id: "redo", label: "Redo", group: "Edit", icon: "redo", keys: "mod+shift+z", run: () => app.redo() },
     ...([["copy", "Copy", "mod+c", "copy"], ["cut", "Cut", "mod+x", "cut"], ["paste", "Paste", "mod+v"], ["duplicate", "Duplicate", "mod+d", "copy"], ["split", "Split at the playhead", "mod+e", "cut"], ["all", "Select all", "mod+a"], ["delete", "Delete", "delete", "trash"]] as [Edit, string, string, "cut"?][]).map(([id, label, keys, icon]) => ({ id, label, group: "Edit", keys, icon, run: () => { edit(id); } })),
@@ -63,6 +68,7 @@ export function studioActions() {
     { id: "octave-up", label: "Keyboard octave up", group: "Keyboard", keys: "x", bare: true, run: notDj(() => octave(1)) },
     { id: "save", label: "Save", group: "Song", icon: "save", keys: "mod+s", run: saveFile },
     { id: "open", label: "Open a file", group: "Song", icon: "folder", keys: "mod+o", run: () => void openFile() },
+    { id: "together", label: "Work together", group: "Song", icon: "people", run: () => openTogether(), on: sharing, hint: "collaborate share live invite join friend" },
     { id: "history", label: "Earlier versions", group: "Song", icon: "clock", run: () => void openHistory(), hint: "history restore backup" },
     { id: "export", label: "Export the project", group: "Song", icon: "export", run: () => void exportProject() },
     { id: "settings", label: "Audio, MIDI and other apps", group: "Song", icon: "gear", run: () => bar.toggle("settings"), hint: "settings microphone latency output controller" },

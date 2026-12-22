@@ -1,7 +1,9 @@
 // DAWproject (https://github.com/bitwig/dawproject, MIT) export and import.
 // Opens in Bitwig Studio, Studio One, Cubase, Cubasis, VST Live and n-Track, and in Reaper through converters.
-import { unroll, clipOf, defaultSynth, newClip, newTrack, type Note, type Project } from "../core/project.ts";
+import { clipOf, defaultSynth, newClip, newTrack, type Note, type Project } from "../core/project.ts";
 import { dbToGain } from "../core/util.ts";
+import { played } from "../core/midi-fx.ts";
+import { barAt, barStart, timeMap, validSig } from "../core/time.ts";
 import { NAME } from "../brand.ts";
 import { unzip, zip } from "./zip.ts";
 
@@ -42,12 +44,11 @@ export function exportDawproject(p: Project, stems: Stem[] = []): Uint8Array {
       const c = clipOf(t, pl.clip);
       if (!c) return "";
       // Unroll looped clips so every importer sees the same notes.
-      const notes: Note[] = [];
-      for (const n of unroll(c, pl)) notes.push(n);
+      const notes = played(t.noteFx, p.key, c, pl);
       return `<Clip time="${pl.start}" duration="${pl.len}" playStart="0.0" name="${esc(c.name)}"><Notes id="${nid()}">${notesXml(notes)}</Notes></Clip>`;
     }).join("");
     const stem = stems.find((s) => s.trackId === t.id);
-    const audioClip = stem ? `<Clip time="0.0" duration="${(stem.seconds * p.bpm / 60).toFixed(6)}" playStart="0.0" name="${esc(t.name)} (audio)">
+    const audioClip = stem ? `<Clip time="0.0" duration="${timeMap(p).beat(stem.seconds).toFixed(6)}" playStart="0.0" name="${esc(t.name)} (audio)">
       <Audio channels="2" duration="${stem.seconds.toFixed(6)}" sampleRate="${stem.sampleRate}" id="${nid()}"><File path="audio/${esc(t.name)}.wav"/></Audio></Clip>` : "";
     return `<Lanes track="${trackIds.get(t.id)}" id="${nid()}"><Clips id="${nid()}">${clips}${audioClip}</Clips></Lanes>`;
   }).join("");
@@ -56,12 +57,17 @@ export function exportDawproject(p: Project, stems: Stem[] = []): Uint8Array {
     return `<ClipSlot track="${trackIds.get(t.id)}" hasStop="true" id="${nid()}">${c ? `<Clip time="0.0" duration="${c.len}" playStart="0.0" loopStart="0.0" loopEnd="${c.len}" name="${esc(c.name)}"><Notes id="${nid()}">${notesXml(c.notes)}</Notes></Clip>` : ""}</ClipSlot>`;
   }).join("")}</Lanes></Scene>`).join("");
 
+  const tempoId = nid(), sigId = nid(), changes = [...(p.tempo?.some((t) => t.beat === 0) ? [] : [{ beat: 0, bpm: p.bpm }]), ...(p.tempo ?? [])];
+  const marks = p.markers?.length ? `<Markers id="${nid()}">${p.markers.map((m) => `<Marker time="${m.beat}" name="${esc(m.name)}"/>`).join("")}</Markers>` : "";
+  const tempoLane = p.tempo?.length ? `<TempoAutomation unit="bpm" id="${nid()}"><Target parameter="${tempoId}"/>${changes.map((t) => `<RealPoint time="${t.beat}" value="${t.bpm.toFixed(6)}" interpolation="${t.glide ? "linear" : "hold"}"/>`).join("")}</TempoAutomation>` : "";
+  const sigLane = p.sigs?.length ? `<TimeSignatureAutomation id="${nid()}"><Target parameter="${sigId}"/>${[{ bar: 0, sig: p.sig }, ...p.sigs].map((c) => `<TimeSignaturePoint time="${barStart(p, c.bar)}" numerator="${c.sig[0]}" denominator="${c.sig[1]}"/>`).join("")}</TimeSignatureAutomation>` : "";
+
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Project version="1.0">
   <Application name="${NAME}" version="0.1"/>
   <Transport>
-    <Tempo max="666.0" min="20.0" unit="bpm" value="${p.bpm.toFixed(6)}" id="${nid()}" name="Tempo"/>
-    <TimeSignature denominator="${p.sig[1]}" numerator="${p.sig[0]}" id="${nid()}"/>
+    <Tempo max="666.0" min="20.0" unit="bpm" value="${p.bpm.toFixed(6)}" id="${tempoId}" name="Tempo"/>
+    <TimeSignature denominator="${p.sig[1]}" numerator="${p.sig[0]}" id="${sigId}"/>
   </Transport>
   <Structure>
     ${tracks.join("\n    ")}
@@ -71,7 +77,7 @@ export function exportDawproject(p: Project, stems: Stem[] = []): Uint8Array {
       </Channel>
     </Track>
   </Structure>
-  <Arrangement id="${nid()}"><Lanes timeUnit="beats" id="${nid()}">${lanes}</Lanes></Arrangement>
+  <Arrangement id="${nid()}"><Lanes timeUnit="beats" id="${nid()}">${lanes}</Lanes>${marks}${tempoLane}${sigLane}</Arrangement>
   <Scenes>${scenes}</Scenes>
 </Project>`;
   const meta = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<MetaData><Title>${esc(p.name)}</Title><Comment>Made with ${NAME}</Comment></MetaData>`;
@@ -92,6 +98,22 @@ export async function importDawproject(buf: Uint8Array, base: Project): Promise<
   const p: Project = { ...base, tracks: [], scenes: ["1", "2", "3", "4"] };
   const tempo = doc.querySelector("Transport > Tempo")?.getAttribute("value");
   if (tempo) p.bpm = Math.round(Number(tempo) * 100) / 100;
+  const attr = (e: Element, n: string) => Number(e.getAttribute(n));
+  const meter = doc.querySelector("Transport > TimeSignature"), first = meter && [attr(meter, "numerator"), attr(meter, "denominator")];
+  p.sig = validSig(first) ? first : [4, 4];
+  delete p.sigs; delete p.tempo; delete p.markers;
+  const tempi = Array.from(doc.querySelectorAll("Arrangement > TempoAutomation > RealPoint")).map((e) => ({ beat: attr(e, "time"), bpm: attr(e, "value"), ...(e.getAttribute("interpolation") === "linear" ? { glide: true } : {}) })).filter((t) => t.beat >= 0 && t.bpm > 4).sort((a, b) => a.beat - b.beat);
+  if (tempi[0]?.beat === 0) p.bpm = Math.round(tempi[0].bpm * 100) / 100;
+  if (tempi.some((t) => t.beat > 0)) p.tempo = tempi.filter((t) => t.beat > 0 || t.glide);
+  for (const e of Array.from(doc.querySelectorAll("Arrangement > TimeSignatureAutomation > TimeSignaturePoint"))) {
+    const sig = [attr(e, "numerator"), attr(e, "denominator")], at = attr(e, "time");
+    if (!validSig(sig)) continue;
+    if (at <= 0) { p.sig = sig; continue; }
+    const b = barAt(p, at);
+    if (at - b.start < 1e-3) (p.sigs ??= []).push({ bar: b.bar, sig });
+  }
+  const flags = Array.from(doc.querySelectorAll("Arrangement > Markers > Marker")).map((e) => ({ beat: attr(e, "time"), name: e.getAttribute("name") ?? "Marker" }));
+  if (flags.length) p.markers = flags;
   const skipped: string[] = [];
   const byId = new Map<string, ReturnType<typeof newTrack>>();
   let hue = 0;

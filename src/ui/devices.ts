@@ -7,11 +7,14 @@ import { ampShape, compCurve, eqCurve, filterCurve, filterShape } from "./curves
 import { AudioIn } from "../io/input.ts";
 import { audioIn, importAudio, monitor, toggleRecord, rec } from "./recording.ts";
 import { meter } from "./mixer.ts";
-import { padName, uid, type FxType, type AudioParams, type SynthParams, type Track, type Wave } from "../core/project.ts";
+import { padName, uid, type FxType, type AudioParams, type SamplerParams, type SynthParams, type Track, type Wave } from "../core/project.ts";
+import { holds } from "../core/sustain.ts";
 import { noteName } from "../core/util.ts";
 import { SYNTH_PRESETS } from "../sounds/presets.ts";
 import { KITS, resolveKit } from "../sounds/library.ts";
 import { browser, toggleBrowser } from "./browser.ts";
+import { noteFxMenu, noteFxPanels } from "./noteFx.ts";
+import { pluginDialog, pluginPanel } from "./plugins.ts";
 
 
 const hz = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v.toFixed(0));
@@ -22,7 +25,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 export function deviceView(big = false): HTMLElement {
   const t = app.track;
   if (!t) return h("div", { class: "empty" }, "No track selected");
-  return h("div", { class: "devices" }, instrumentPanel(t, big), ...t.fx.map((f, i) => fxPanel(t, i)), addFx(t));
+  return h("div", { class: "devices" }, ...noteFxPanels(t), instrumentPanel(t, big), ...t.fx.map((f, i) => fxPanel(t, i)), addFx(t));
 }
 
 function panel(title: string, hue: number, body: Node[], tools: Node[] = [], glyph?: IconName) {
@@ -113,7 +116,8 @@ function instrumentPanel(t: Track, big = false): HTMLElement {
           knob({ label: "Attack", value: p.a, min: 0.001, max: 2, curve: "log", fmt: sec, onInput: (v) => { p.a = v; app.changed({ render: false }); } }),
           knob({ label: "Release", value: p.r, min: 0.01, max: 6, curve: "log", fmt: sec, onInput: (v) => { p.r = v; app.changed({ render: false }); } }),
           knob({ label: "Tone", value: p.cutoff ?? 20000, min: 200, max: 20000, curve: "log", fmt: (v) => (v >= 19900 ? "open" : hz(v)), onInput: (v) => { p.cutoff = v >= 19900 ? 0 : v; app.changed({ render: false }); } }),
-          knob({ label: "Level", value: p.gain, min: 0, max: 1.5, fmt: pct, onInput: (v) => { p.gain = v; app.changed({ render: false }); } })),
+          knob({ label: "Level", value: p.gain, min: 0, max: 1.5, fmt: pct, onInput: (v) => { p.gain = v; app.changed({ render: false }); } }),
+          holdButton(p)),
       ]);
     }
     return panel("Sampler", t.hue, [
@@ -128,10 +132,11 @@ function instrumentPanel(t: Track, big = false): HTMLElement {
         knob({ label: "Attack", value: p.a, min: 0.001, max: 2, curve: "log", fmt: sec, onInput: (v) => { p.a = v; app.changed({ render: false }); } }),
         knob({ label: "Release", value: p.r, min: 0.01, max: 4, curve: "log", fmt: sec, onInput: (v) => { p.r = v; app.changed({ render: false }); } }),
         knob({ label: "Level", value: p.gain, min: 0, max: 1.5, fmt: pct, onInput: (v) => { p.gain = v; app.changed({ render: false }); } }),
-        button(p.loop ? "Loop on" : "Loop off", () => { p.loop = !p.loop; app.changed(); }, { class: `sm ${p.loop ? "on" : ""}` })),
+        button(p.loop ? "Loop on" : "Loop off", () => { p.loop = !p.loop; app.changed(); }, { class: `sm ${p.loop ? "on" : ""}` }), p.loop ? h("span") : holdButton(p)),
     ]);
   }
   if (ins.type === "audio") return audioPanel(t, ins.params);
+  if (ins.type === "plugin") return pluginPanel(t, t.id, ins.params, true);
   const p = ins.params;
   const outs = app.midi.outputs;
   return panel("MIDI out", t.hue, [
@@ -142,6 +147,8 @@ function instrumentPanel(t: Track, big = false): HTMLElement {
     h("p", { class: "muted sm" }, "Clips and code on this track play another instrument: a hardware synth, or another DAW through a virtual MIDI port (IAC Driver on macOS, loopMIDI on Windows)."),
   ]);
 }
+
+const holdButton = (p: SamplerParams) => button("Hold long notes", () => { app.checkpoint(); p.hold = !holds(p); app.changed(); }, { class: `sm ${holds(p) ? "on" : ""}`, title: "Strings, winds and pads keep sounding for as long as the note lasts. Pianos and plucks still die away" });
 
 function audioPanel(t: Track, p: AudioParams) {
   const list = select(p.input, [["", "Default input"]], (v) => { p.input = v; app.changed({ render: false }); void listen(); });
@@ -248,8 +255,9 @@ function fxPanel(t: Track, i: number): HTMLElement {
   } else if (f.type === "duck") {
     const others = app.project.tracks.filter((x) => x !== t && x.instrument.type !== "midi");
     body = [h("label", { class: "stack" }, "Dips when this plays", select(f.key ?? "", [["", "Choose a track..."], ...others.map((x) => [x.id, x.name] as [string, string])], (v) => { app.checkpoint(); f.key = v || undefined; app.changed({ rebuild: t }); })), h("div", { class: "krow" }, ...names.map(mk))];
-  } else body = [h("div", { class: "krow" }, ...names.map(mk))];
-  const el = panel(FX_LABEL[f.type], (t.hue + 30) % 360, body, [
+  } else if (f.type === "plugin" && f.plugin) body = [pluginPanel(t, f.id, f.plugin)];
+  else body = [h("div", { class: "krow" }, ...names.map(mk))];
+  const el = panel(f.plugin?.name ?? FX_LABEL[f.type], (t.hue + 30) % 360, body, [
     button(icon("power"), () => { app.checkpoint(); f.on = !f.on; app.changed({ rebuild: t }); }, { class: `xs ghost ${f.on ? "on" : ""}`, title: f.on ? "Bypass" : "Enable" }),
     button("<", () => move(-1), { class: "xs ghost", title: "Move left" }),
     button(">", () => move(1), { class: "xs ghost", title: "Move right" }),
@@ -294,6 +302,7 @@ export function applyChain(t: Track, name: string) {
 function addFx(t: Track) {
   return h("div", { class: "addfx" }, h("div", { class: "addfx-head" }, h("span", { class: "glabel" }, "Add effect"),
       h("label", { class: "xs" }, "or a chain ", (() => { const s = select("", [["", "Choose..."], ...CHAINS.map((c) => [c.name, `${c.name}: ${c.for.toLowerCase()}`] as [string, string])], (v) => { if (v && (!t.fx.length || confirm(`Replace the effects on ${t.name} with "${v}"?`))) applyChain(t, v); }, "xs"); s.setAttribute("aria-label", "Effect chain"); return s; })())),
-    h("div", { class: "addfx-cols" }, ...FX_GROUPS.map(([g, types]) => h("div", null, h("div", { class: "dim xs" }, g),
-      ...types.map((type) => button(h("span", null, icon(type), " ", FX_LABEL[type]), () => addEffect(t, type), { class: "sm ghost", tip: FX_ABOUT[type] }))))));
+    h("div", { class: "addfx-cols" }, noteFxMenu(t), ...FX_GROUPS.map(([g, types]) => h("div", null, h("div", { class: "dim xs" }, g),
+      ...types.map((type) => button(h("span", null, icon(type), " ", FX_LABEL[type]), () => addEffect(t, type), { class: "sm ghost", tip: FX_ABOUT[type] })))),
+      h("div", null, h("div", { class: "dim xs" }, "More"), button(h("span", null, icon("plugin"), " Plugin..."), pluginDialog, { class: "sm ghost", tip: "Add an effect or instrument made for browsers" }))));
 }

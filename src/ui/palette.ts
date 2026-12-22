@@ -2,8 +2,7 @@ import { h, icon, type IconName } from "./dom.ts";
 import { allActions, keyOf, match, showKey } from "./actions.ts";
 import { allSounds } from "./browser.ts";
 import { CHAINS, addEffect, applyChain } from "./devices.ts";
-import { FX_ABOUT, FX_LABEL } from "../core/fx-spec.ts";
-import type { FxType } from "../core/project.ts";
+import { FX_ABOUT, FX_LABEL, FX_OWN } from "../core/fx-spec.ts";
 import { app } from "./app.ts";
 import { readBook } from "../io/songs.ts";
 
@@ -13,12 +12,12 @@ function everything(): Hit[] {
   const t = app.track, on = t ? `on ${t.name}` : "";
   const list: Hit[] = allActions().map((a) => ({ label: a.label, group: a.group, hint: showKey(keyOf(a.id)), icon: a.icon, run: a.run, text: `${a.label} ${a.group} ${a.hint ?? ""}` }));
   if (t) {
-    for (const f of Object.keys(FX_LABEL) as FxType[]) list.push({ label: `Add ${FX_LABEL[f]}`, group: "Effects", hint: on, icon: f, run: () => addEffect(t, f), text: `add effect ${FX_LABEL[f]} ${FX_ABOUT[f]}` });
+    for (const f of FX_OWN) list.push({ label: `Add ${FX_LABEL[f]}`, group: "Effects", hint: on, icon: f, run: () => addEffect(t, f), text: `add effect ${FX_LABEL[f]} ${FX_ABOUT[f]}` });
     for (const c of CHAINS) list.push({ label: `${c.name} chain`, group: "Effect chains", hint: on, icon: "sliders", run: () => applyChain(t, c.name), text: `chain preset ${c.name} ${c.for}` });
   }
   for (const s of allSounds()) list.push({ label: s.name, group: s.section === "drums" ? "Drum kits" : s.section === "sounds" ? "Synth sounds" : "Instruments", hint: s.group, icon: s.section === "drums" ? "drums" : s.section === "sounds" ? "synth" : "piano", run: () => s.load(false), text: `${s.name} ${s.group} sound instrument` });
   for (const x of app.project.tracks) list.push({ label: x.name, group: "Go to track", icon: "arrange", run: () => { app.selTrack = x.id; app.render(); }, text: `track ${x.name}` });
-  try { for (const s of readBook().songs) if (s.id !== app.songId) list.push({ label: s.project.name, group: "Open song", icon: "note", run: () => { app.setProject(structuredClone(s.project), true, s.id); }, text: `open song ${s.project.name}` }); } catch { /* the library has its own message */ }
+  try { for (const s of readBook().songs) if (s.id !== app.songId) list.push({ label: s.name, group: "Open song", icon: "note", run: () => { app.setProject(s.project, true, s.id); }, text: `open song ${s.name}` }); } catch { /* the library has its own message */ }
   return list;
 }
 

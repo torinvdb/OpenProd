@@ -2,7 +2,7 @@ import { app } from "./app.ts";
 import { button, h, icon, pickFile, toast } from "./dom.ts";
 import { addTrack } from "./session.ts";
 import { Synth } from "../core/instruments.ts";
-import { FX_DEFAULTS, FX_LABEL } from "../core/fx-spec.ts";
+import { FX_DEFAULTS, FX_LABEL, FX_OWN } from "../core/fx-spec.ts";
 import { defaultSynth, uid, type FxType, type Track, type Zone } from "../core/project.ts";
 import { SYNTH_PRESETS } from "../sounds/presets.ts";
 import { KITS, PACKS, factoryHits, factoryInsts, lighten, loadSample, parseSfz, resolveKit, samplerFor, vcslHits, vcslInsts, type LibHit, type LibInst } from "../sounds/library.ts";
@@ -266,7 +266,7 @@ function rows(section: Section = browser.section): Row[] {
         preview: () => previewBuffer(s.sample), load: (n) => loadHit(s, n) }));
     }
     case "effects":
-      return (Object.keys(FX_LABEL) as FxType[]).map((f) => ({ key: `fx/${f}`, name: FX_LABEL[f], group: "Built in", load: () => addFx(f) }));
+      return FX_OWN.map((f) => ({ key: `fx/${f}`, name: FX_LABEL[f], group: "Built in", load: () => addFx(f) }));
     default:
       return [];
   }

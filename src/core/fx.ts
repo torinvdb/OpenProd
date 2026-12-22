@@ -14,6 +14,7 @@ export type FxNode = {
   at?: Record<string, (v: number) => [AudioParam, number][]>; key?: AudioNode; level?: () => number;
   id?: string; // the project effect it belongs to
   late?: number; // seconds of delay the effect adds to the whole signal
+  tempo?(bpm: number, time: number): void; // follows a tempo change that happens at `time`
 };
 
 function makeIR(ctx: BaseAudioContext, seconds: number) {
@@ -130,12 +131,12 @@ export function createFx(ctx: BaseAudioContext, fx: Fx, bpm: number): FxNode {
       const amp = ctx.createGain(), pan = ctx.createStereoPanner(), lfo = ctx.createOscillator(), a = ctx.createGain(), b = ctx.createGain();
       amp.connect(pan); lfo.connect(a).connect(amp.gain); lfo.connect(b).connect(pan.pan);
       lfo.start();
-      let spin = 0, amt = 0;
+      let spin = 0, amt = 0, beats = 0.5;
       const apply = (): [AudioParam, number][] => [[amp.gain, 1 - (amt * (1 - spin)) / 2], [a.gain, (amt * (1 - spin)) / 2], [b.gain, amt * spin]];
       node = { input: amp, output: pan, dispose() { lfo.stop(); }, set(p, tempo) {
-        spin = p.spin; amt = p.amt; lfo.frequency.value = tempo / 60 / p.beats;
+        spin = p.spin; amt = p.amt; beats = p.beats; lfo.frequency.value = tempo / 60 / beats;
         for (const [prm, v] of apply()) prm.value = v;
-      }, at: { amt: (v) => { amt = v; return apply(); }, spin: (v) => { spin = v; return apply(); } } };
+      }, tempo(bpm, time) { lfo.frequency.setValueAtTime(bpm / 60 / beats, time); }, at: { amt: (v) => { amt = v; return apply(); }, spin: (v) => { spin = v; return apply(); } } };
       break;
     }
     case "width": {
@@ -194,10 +195,15 @@ export function createFx(ctx: BaseAudioContext, fx: Fx, bpm: number): FxNode {
       // Repeats bounce between sides. With ping-pong off the sides drift slightly for width.
       dl.connect(cross).connect(dr); dr.connect(fb).connect(dl);
       merge.connect(w.wet);
+      let beats = 0.75, drift = 1;
       node = { input: w.input, output: w.output, dispose() {}, set(p, tempo) {
+        beats = p.time; drift = p.pingpong > 0.5 ? 1 : 1.01;
         const sec = (60 / tempo) * p.time;
-        dl.delayTime.value = sec; dr.delayTime.value = p.pingpong > 0.5 ? sec : sec * 1.01;
+        dl.delayTime.value = sec; dr.delayTime.value = sec * drift;
         cross.gain.value = p.feedback; fb.gain.value = p.feedback; w.mix(p.mix);
+      }, tempo(bpm, time) {
+        const sec = (60 / bpm) * beats;
+        dl.delayTime.setTargetAtTime(sec, time, 0.02); dr.delayTime.setTargetAtTime(sec * drift, time, 0.02);
       }, at: { feedback: (v) => [[cross.gain, v], [fb.gain, v]], mix: w.at } };
       break;
     }
@@ -227,6 +233,12 @@ export function createFx(ctx: BaseAudioContext, fx: Fx, bpm: number): FxNode {
       const sh = ctx.createWaveShaper();
       w.input.connect(sh).connect(w.wet);
       node = { input: w.input, output: w.output, dispose() {}, set(p) { sh.curve = crushCurve(p.bits); w.mix(p.mix); }, at: { mix: w.at } };
+      break;
+    }
+    case "plugin": {
+      // The plugin host swaps the real thing in once it has loaded. On its own this passes sound through.
+      const g = ctx.createGain();
+      node = { input: g, output: g, dispose() {}, set() {} };
       break;
     }
   }

@@ -46,8 +46,10 @@ Press **Ctrl+K** to find any command, sound or effect. [Make it yours](docs/inte
 | **Mixer** | **Master** |
 | ![Mixer faders, group routing and master level](docs/media/mixer.png) | ![Loudness before and after mastering](docs/media/master.png) |
 
-- [Record](docs/recording.md) voice and instruments. Takes, fades, time stretch, transpose and vocal tuning never change the file.
-- [Session](docs/session.md) and [Arrange](docs/arrangement.md) share clips. Record notes from the keyboard, draw automation or [live code a pattern](docs/live-coding.md).
+- [Record](docs/recording.md) voice and instruments. Combine the best parts of several takes, pin words and hits to the beat, and move single notes. The file never changes.
+- [Session](docs/session.md) and [Arrange](docs/arrangement.md) share clips. Record notes from the keyboard, draw automation, tempo and time signature changes, or [live code a pattern](docs/live-coding.md).
+- [Work together](docs/together.md) on one song from several computers, joined directly, without a server or an account.
+- Add an arpeggiator, chords or a scale [before an instrument](docs/instruments.md#note-effects), and [plugins made for browsers](docs/plugins.md).
 - [Sound Design](docs/interface.md#sound-design) combines native Web Audio synthesis, drums, samples and ordered effects. The [sound library](docs/sounds.md) includes original procedural sounds and optional CC0 downloads.
 - [Mix](docs/mixer.md) tracks through Drums, Bass or Music groups. Compare loudness with a reference in [Master](docs/mastering.md). [Export](docs/export.md) audio, stems, MIDI or a DAWproject file.
 - [Night Drive and Second Sun](docs/example-songs.md) are 128-bar progressive tech house arrangements at 128 BPM. Both have 32-bar drum intros and outros.

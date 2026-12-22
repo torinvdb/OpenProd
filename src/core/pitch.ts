@@ -1,5 +1,6 @@
 // Pitch detection (YIN) and pitch correction for one voice at a time (pitch-synchronous overlap-add).
 import { SCALES } from "./scales.ts";
+import type { NoteFix } from "./project.ts";
 
 export type PitchTrack = { hop: number; f0: Float32Array }; // Hz per hop, 0 where there is no clear note
 
@@ -75,8 +76,56 @@ export function nearest(midi: number, root: number, scale: string, held = NaN): 
 
 export type Tune = { amount: number; speed: number; root: number; scale: string }; // amount 0..1, speed 0 (instant) .. 1 (slow)
 
-// Correction in semitones per hop.
-export function plan(t: PitchTrack, tune: Tune): Float32Array {
+// One sung or played note: from `a` to `b` seconds, around `mid` (a MIDI note with decimals).
+export type Sung = { a: number; b: number; mid: number };
+
+// Splits a pitch track into notes. A new note starts after a gap, or where the pitch settles somewhere else.
+export function notesOf(t: PitchTrack): Sung[] {
+  const n = t.f0.length, m = new Float32Array(n), out: Sung[] = [];
+  // Smooth over 60 ms, so vibrato does not look like a change of note.
+  const w = Math.max(1, Math.round(0.03 / t.hop));
+  for (let i = 0; i < n; i++) if (t.f0[i]) { let s = 0, c = 0; for (let k = Math.max(0, i - w); k <= Math.min(n - 1, i + w); k++) if (t.f0[k]) { s += toMidi(t.f0[k]); c++; } m[i] = s / c; }
+  const need = Math.max(2, Math.round(0.07 / t.hop)), mid = (a: number, b: number) => { const v = [...m.subarray(a, b)].filter(Boolean).sort((x, y) => x - y); return v[v.length >> 1]; };
+  const push = (a: number, b: number) => { if (b - a >= need) out.push({ a: a * t.hop, b: b * t.hop, mid: mid(a, b) }); };
+  for (let i = 0; i < n;) {
+    if (!m[i]) { i++; continue; }
+    let a = i, c = m[i], count = 1, off = 0;
+    for (i++; i < n; i++) {
+      if (!m[i]) { let g = i; while (g < n && !m[g] && g - i < 6) g++; if (g >= n || !m[g]) break; i = g; }
+      if (Math.abs(m[i] - c) > 0.7) {
+        // Away for long enough to be a note of its own.
+        if (++off >= need) { const cut = i - off + 1; push(a, cut); a = cut; c = mid(cut, i + 1); count = off; off = 0; }
+      } else { off = 0; count++; c += (m[i] - c) / Math.min(count, 60); }
+    }
+    push(a, i);
+  }
+  // A slide between two notes is not a note: it belongs to the one it leads to.
+  for (let i = out.length - 2; i > 0; i--) {
+    const [x, k, y] = out.slice(i - 1, i + 2), part = m.subarray(Math.round(k.a / t.hop), Math.round(k.b / t.hop));
+    if (k.b - k.a < 0.14 && k.a - x.b < 0.02 && y.a - k.b < 0.02 && (k.mid - x.mid) * (y.mid - k.mid) > 0 && Math.max(...part) - Math.min(...part) > 0.7) { y.a = k.a; out.splice(i, 1); }
+  }
+  return out;
+}
+
+// Correction in semitones per hop. Notes that were set by hand win over the automatic tuning.
+export function plan(t: PitchTrack, tune?: Tune, fixes: NoteFix[] = []): Float32Array {
+  const out = tune ? follow(t, tune) : new Float32Array(t.f0.length), k = 1 - Math.exp(-t.hop / 0.008);
+  for (const f of fixes) {
+    const a = Math.max(0, Math.round(f.a / t.hop)), b = Math.min(out.length, Math.round(f.b / t.hop));
+    const v = [...t.f0.subarray(a, b)].filter(Boolean).map(toMidi).sort((x, y) => x - y), mid = v[v.length >> 1];
+    if (!v.length) continue;
+    // Ease in from the note before, so a corrected note does not start with a step.
+    let cur = a > 0 && t.f0[a - 1] ? out[a - 1] : NaN;
+    for (let i = a; i < b; i++) {
+      const want = f.st + (t.f0[i] ? (mid - toMidi(t.f0[i])) * f.flat : 0);
+      cur = Number.isNaN(cur) ? want : cur + (want - cur) * k;
+      out[i] = cur;
+    }
+  }
+  return out;
+}
+
+function follow(t: PitchTrack, tune: Tune): Float32Array {
   const out = new Float32Array(t.f0.length), slow = 0.002 + tune.speed * tune.speed * 0.3;
   const k = 1 - Math.exp(-t.hop / slow);
   let held = NaN, cur = 0, gap = 0;
@@ -135,9 +184,9 @@ export function shift(chans: Float32Array[], sampleRate: number, t: PitchTrack, 
   return out;
 }
 
-export function tuneVoice(chans: Float32Array[], sampleRate: number, tune: Tune): Float32Array[] {
+export function tuneVoice(chans: Float32Array[], sampleRate: number, tune?: Tune, fixes?: NoteFix[]): Float32Array[] {
   const mono = new Float32Array(chans[0].length);
   for (const c of chans) for (let i = 0; i < mono.length; i++) mono[i] += c[i] / chans.length;
   const t = detect(mono, sampleRate);
-  return shift(chans, sampleRate, t, plan(t, tune));
+  return shift(chans, sampleRate, t, plan(t, tune, fixes));
 }

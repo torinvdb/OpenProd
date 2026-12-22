@@ -13,7 +13,10 @@ import { encodeAudio, type ExportFormat } from "./io/audio.ts";
 import { limit } from "./master/limiter.ts";
 import { integratedLufs, truePeak, toDb } from "./master/loudness.ts";
 import { master as masterChain } from "./master/match.ts";
-import type { Project } from "./core/project.ts";
+import { uid, type Project } from "./core/project.ts";
+import type { SigChange, TempoPoint } from "./core/time.ts";
+import { NOTE_FX_DEFAULTS, validNoteFx, type NoteFxType } from "./core/midi-fx.ts";
+import { parseProject } from "./io/songs.ts";
 import { AUTO_SPEC, autoSpec, targetsFor } from "./core/automation.ts";
 
 const chans = (b: AudioBuffer) => [b.getChannelData(0), b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)];
@@ -22,6 +25,8 @@ const toBuffer = (chs: Float32Array[], sr: number) => {
   chs.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
   return b;
 };
+
+const check = (part: Partial<Project>) => parseProject(JSON.stringify({ ...app.project, ...part }));
 
 export const api = {
   version: 1,
@@ -34,6 +39,18 @@ export const api = {
   play(fromBeat?: number) { app.play(fromBeat); },
   stop() { app.stop(); },
   tempo(bpm: number) { app.engine.setTempo(bpm); app.render(); },
+  // Tempo changes along the timeline: [{ beat: 32, bpm: 90 }, { beat: 48, bpm: 120 }]. With `glide` on a point, the tempo moves evenly to the next one.
+  tempoMap(points: TempoPoint[]) { app.checkpoint(); app.project.tempo = check({ tempo: [...points].sort((a, b) => a.beat - b.beat) }).tempo; app.changed({ rebuild: true }); },
+  // Time signature changes: [{ bar: 8, sig: [3, 4] }]. Bars count from 0.
+  signatures(changes: SigChange[]) { app.checkpoint(); app.project.sigs = check({ sigs: [...changes].sort((a, b) => a.bar - b.bar) }).sigs; app.changed(); },
+  // Note effects of a track, in order: [{ type: "chord" }, { type: "arp", p: { rate: 0.25 } }].
+  noteEffects(track: string, list: { type: NoteFxType; p?: Record<string, number> }[]) {
+    const t = app.project.tracks.find((x) => x.id === track || x.name === track);
+    if (!t) throw new Error(`No track "${track}"`);
+    const fx = list.map(({ type, p }) => ({ id: uid("n"), type, on: true, p: { ...NOTE_FX_DEFAULTS[type], ...p } }));
+    if (!validNoteFx(fx)) throw new Error("noteEffects takes arp, chord and scale, with numbers for their settings");
+    app.checkpoint(); t.noteFx = fx; app.changed();
+  },
   scene(n: number) { app.engine.launchScene(n); if (!app.engine.playing) app.play(); },
   arrangement(on = true) { app.stop(); app.engine.mode = on ? "arrange" : "session"; app.render(); },
   changed() { app.changed({ rebuild: true }); },

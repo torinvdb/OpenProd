@@ -7,6 +7,7 @@ import { writeSmf } from "../io/smf.ts";
 import { audioEditor } from "./audioEditor.ts";
 import { editArea, focusArea } from "./actions.ts";
 import { popMenu } from "./menu.ts";
+import { barAt, barLen } from "../core/time.ts";
 import { safeHue } from "./theme.ts";
 
 const KEYS = 52, VEL_H = 60, TOP = 18;
@@ -35,6 +36,8 @@ function roll(t: Track, clip: Clip): HTMLElement {
   for (const n of chosen) if (!clip.notes.includes(n)) chosen.delete(n);
 
   const cv = h("canvas", { class: "roll" }), vel = h("canvas", { class: "vel" }), space = h("div", { class: "roll-space" }), wrap = h("div", { class: "roll-wrap", tabIndex: 0, "aria-label": `Notes in ${clip.name}` }, cv, space);
+  // Bars in the clip count from its start, in the signature of the place it plays.
+  const sig = app.engine.mode === "arrange" ? barAt(app.project, t.lane.find((pl) => pl.clip === clip.id)?.start ?? 0).sig : app.project.sig, BAR = barLen(sig), UNIT = 4 / sig[1];
   const ppb = () => Math.max(ed.px, (wrap.clientWidth - KEYS - 2) / clip.len);
   const X = (b: number) => KEYS + b * ppb() - wrap.scrollLeft, Y = (p: number) => TOP + (drums ? p - lo : hi - p) * ROW - wrap.scrollTop;
   const beatAt = (x: number) => (x - KEYS + wrap.scrollLeft) / ppb(), pitchAt = (y: number) => { const r = Math.floor((y - TOP + wrap.scrollTop) / ROW); return Math.min(hi, Math.max(lo, drums ? lo + r : hi - r)); };
@@ -51,12 +54,12 @@ function roll(t: Track, clip: Clip): HTMLElement {
     return g;
   };
   const lines = (g: CanvasRenderingContext2D, y0: number, y1: number) => {
-    const z = ppb(), step = ed.grid * z < 7 ? (z < 7 ? 4 : 1) : ed.grid;
+    const z = ppb(), step = ed.grid * z < 7 ? (z < 7 ? BAR : UNIT) : ed.grid;
     for (let i = 0, b = 0; b <= clip.len + 1e-6; b = ++i * step) {
       const x = X(b);
       if (x < KEYS - 1) continue;
       if (x > wrap.clientWidth) break;
-      const bar = Math.abs(b / 4 - Math.round(b / 4)) < 1e-6, beat = Math.abs(b - Math.round(b)) < 1e-6;
+      const bar = Math.abs(b / BAR - Math.round(b / BAR)) < 1e-6, beat = Math.abs(b / UNIT - Math.round(b / UNIT)) < 1e-6;
       g.fillStyle = color("--text"); g.globalAlpha = bar ? 0.22 : beat ? 0.1 : 0.045;
       g.fillRect(Math.round(x), y0, 1, y1 - y0);
     }
@@ -102,8 +105,8 @@ function roll(t: Track, clip: Clip): HTMLElement {
     // Bar numbers
     g.clearRect(0, 0, w, TOP); g.fillStyle = color("--bg2"); g.fillRect(0, 0, w, TOP);
     g.fillStyle = color("--muted"); g.font = `10.5px ${color("--mono")}`;
-    const every = ppb() * 4 < 36 ? 4 : 1;
-    for (let b = 0; b < clip.len; b += ppb() > 60 ? 1 : 4 * every) { const x = X(b); if (x >= KEYS - 2 && x < w) g.fillText(b % 4 ? `${Math.floor(b / 4) + 1}.${(b % 4) + 1}` : String(b / 4 + 1), x + 4, 13); }
+    const every = ppb() * BAR < 36 ? 4 : 1, step = ppb() * UNIT > 60 ? UNIT : BAR * every;
+    for (let i = 0; i * step < clip.len; i++) { const b = i * step, x = X(b), n = Math.floor(b / BAR + 1e-6), k = Math.round((b - n * BAR) / UNIT); if (x >= KEYS - 2 && x < w) g.fillText(k ? `${n + 1}.${k + 1}` : String(n + 1), x + 4, 13); }
     drawVel();
   };
   const drawVel = () => {
@@ -253,14 +256,14 @@ function roll(t: Track, clip: Clip): HTMLElement {
     c.len = len;
   });
   const quantize = () => change((n) => { n.t = Math.min(clip.len - 0.03, n.t + (Math.round(n.t / ed.grid) * ed.grid - n.t) * ed.strength); });
-  const lens = ["1", "2", "4", "8", "16", "32", "64"];
+  const lens = [...new Set([1, 2, BAR, 2 * BAR, 4 * BAR, 8 * BAR, 16 * BAR])].sort((a, b) => a - b).map(String);
   if (!lens.includes(String(clip.len))) lens.push(String(clip.len));
   const toolBtn = (tool: "draw" | "select", ic: "pencil" | "pointer", title: string) => button(icon(ic), () => { ed.tool = tool; keep(); app.render(); }, { class: `sm ${ed.tool === tool ? "on" : ""}`, title });
   const setKey = (k: Partial<typeof key>) => { app.checkpoint(); app.project.key = { root: key.root, scale: key.scale === "chromatic" && k.root !== undefined ? "minor" : key.scale, ...k }; app.changed({ audio: true }); };
   const toolbar = h("div", { class: "toolbar" },
     h("div", { class: "seg" }, toolBtn("draw", "pencil", drums ? "Draw: click to add or remove hits" : "Draw: click to add, drag to set the length"), toolBtn("select", "pointer", "Select: drag a box around notes")),
     h("input", { class: "name-in", value: clip.name, "aria-label": "Clip name", onchange: (e: Event) => edit((c) => { c.name = (e.target as HTMLInputElement).value; }) }),
-    h("label", null, "Length ", select(String(clip.len), lens.map((v) => [v, Number(v) % 4 === 0 ? `${Number(v) / 4} bar${Number(v) > 4 ? "s" : ""}` : `${Number(v)} beat${v === "1" ? "" : "s"}`] as [string, string]), (v) => setLen(Number(v)))),
+    h("label", null, "Length ", select(String(clip.len), lens.map((v) => [v, Math.abs(Number(v) / BAR - Math.round(Number(v) / BAR)) < 1e-6 ? `${Math.round(Number(v) / BAR)} bar${Number(v) > BAR ? "s" : ""}` : `${Number(v)} beat${v === "1" ? "" : "s"}`] as [string, string]), (v) => setLen(Number(v)))),
     h("label", null, "Grid ", select(String(ed.grid), [["1", "1/4"], ["0.5", "1/8"], ["0.25", "1/16"], ["0.125", "1/32"], ["0.3333333333", "1/8T"], ["0.1666666667", "1/16T"]], (v) => { ed.grid = Number(v); keep(); draw(); })),
     drums ? null : h("div", { class: "key-tools" },
       h("label", { title: "The key of the song. Its notes are shaded" }, "Key ", select(String(key.root), ROOTS.map((r, i) => [String(i), r] as [string, string]), (v) => setKey({ root: Number(v) }), "xs"),
@@ -280,7 +283,7 @@ function roll(t: Track, clip: Clip): HTMLElement {
         { label: "Reverse", run: () => change((n) => { n.t = Math.max(0, clip.len - n.t - n.d); }) },
         { label: "Double the clip", hint: "repeat its notes", run: () => { const l = clip.len; app.checkpoint(); clip.notes.push(...clip.notes.map((n) => ({ ...n, t: n.t + l }))); clip.len *= 2; app.changed(); } },
         "line",
-        { label: "Export as MIDI", run: () => download(`${clip.name}.mid`, writeSmf({ ppq: 480, bpm: app.project.bpm, tracks: [{ name: clip.name, notes: clip.notes }] }), "audio/midi") },
+        { label: "Export as MIDI", run: () => download(`${clip.name}.mid`, writeSmf({ ppq: 480, bpm: app.project.bpm, sig: app.project.sig, tracks: [{ name: clip.name, notes: clip.notes }] }), "audio/midi") },
         { label: "Clear all notes", bad: true, run: () => { begin(); drop(clip.notes); end(); } },
       ]);
     }, { class: "sm ghost", title: "More ways to change the notes" }),

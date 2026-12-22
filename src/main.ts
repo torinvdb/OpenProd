@@ -25,7 +25,10 @@ import { studioActions } from "./ui/studio.ts";
 import { finishRecord } from "./ui/recording.ts";
 import { addTrack } from "./ui/session.ts";
 import { demoProject } from "./core/project.ts";
+import { position } from "./core/time.ts";
+import { openBook } from "./io/songs.ts";
 import { layout } from "./ui/layout.ts";
+import { joinFromLink } from "./ui/together.ts";
 
 function render() {
   const root = document.getElementById("app")!;
@@ -76,6 +79,7 @@ function keysUp(e: KeyboardEvent) {
 
 async function start() {
   applyTheme();
+  await openBook().catch(() => { /* the save state says so once the studio opens */ });
   const root = document.getElementById("app")!;
   const stage = h("div", { class: "intro-stage" }, recordEl({ id: "intro" }));
   stage.dataset.turn = "intro";
@@ -141,6 +145,7 @@ async function start() {
     app.on(render);
     narrowBeat.addEventListener("change", () => { if (simple.active) render(); });
     attachEngine();
+    joinFromLink();
     // Handy for scripting from the browser console: openprod.engine, openprod.project, ...
     (window as unknown as { openprod: typeof app }).openprod = app;
     Object.assign(window, { openprodApi: api, openprodSongs: { SONGS, run, startGuide, finishSong, guide } });
@@ -155,8 +160,8 @@ async function start() {
     let lastBeat = -1;
     const beatOut = () => {
       if (bridge.status === "on" && app.engine.playing) {
-        const b = Math.floor(app.engine.beat);
-        if (b !== lastBeat) { lastBeat = b; bridge.send("/openprod/beat", b, (b % 4) + 1, app.project.bpm); }
+        const b = Math.floor(app.engine.beat), n = position(app.project, Math.max(0, b))[1];
+        if (b !== lastBeat) { lastBeat = b; bridge.send("/openprod/beat", b, n, app.engine.bpm); }
       }
       requestAnimationFrame(beatOut);
     };
