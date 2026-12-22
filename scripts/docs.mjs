@@ -201,7 +201,7 @@ export function build() {
   if (existsSync(media)) {
     mkdirSync(join(OUT, "media"), { recursive: true });
     for (const f of readdirSync(media)) {
-      if (!/\.(png|jpe?g|svg|webp|gif)$/i.test(f)) continue;
+      if (!/\.(png|jpe?g|svg|webp|gif|mp4)$/i.test(f)) continue;
       if ([...parsed.values()].some(p => p.html.includes(`"media/${f}"`))) copyFileSync(join(media, f), join(OUT, "media", f));
     }
   }

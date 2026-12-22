@@ -6,7 +6,11 @@
 </h1>
 
 <p align="center"><strong>Produce it. Mix it. Master it. Play it. Your way.</strong></p>
-<p align="center"><a href="https://torinvdb.github.io/OpenProd/">Open the studio</a> · <a href="https://torinvdb.github.io/OpenProd/docs/">Read the guide</a> · <a href="scripts/promo/satin/HANDOFF.md">Trailer handoff</a></p>
+<p align="center"><a href="https://torinvdb.github.io/OpenProd/">Open the studio</a> · <a href="https://torinvdb.github.io/OpenProd/docs/">Read the guide</a> · <a href="https://torinvdb.github.io/OpenProd/docs/media/openprod-trailer.mp4">Watch the trailer</a></p>
+
+[![OpenProd trailer: a tech house song written, recorded, arranged, mixed, mastered and played on the decks](docs/media/openprod-trailer.webp)](https://torinvdb.github.io/OpenProd/docs/media/openprod-trailer.mp4)
+
+<p align="center"><sub>Every screen is the real app, and the song was made in it. <a href="https://torinvdb.github.io/OpenProd/docs/media/openprod-trailer.mp4">Watch with sound</a> (1:28).</sub></p>
 
 OpenProd is a free, open source music studio in your browser. Start with a beat on your phone or arrange a full track on your laptop. Projects stay in this browser until you export them. No account or runtime packages are required.
 
@@ -189,7 +193,3 @@ docs           the user guide (published at /docs/), design notes, media
 ## License
 
 MIT. OpenProd was written from scratch. It studies ideas from openDAW, Surge, Strudel, TidalCycles, Mixxx and Matchering, which are GPL or AGPL licensed, but contains none of their code. See [docs/design.md](docs/design.md#prior-art).
-
-## Rebuild the trailer
-
-Start with the [trailer overhaul brief](scripts/promo/satin/HANDOFF.md). The [build guide](scripts/promo/satin/README.md) covers the editable Night Glass score, procedural turntable, local app capture, short proof and 48-second review render. The candidate is separate from the Pages build.

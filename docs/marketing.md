@@ -53,4 +53,10 @@ The app draws the mark from [the brand source](../src/brand.ts). Moving meters, 
 
 ## Trailer
 
-Read the [creative handoff](../scripts/promo/satin/HANDOFF.md) for the next cut. The [technical guide](../scripts/promo/satin/README.md) rebuilds the 48-second Satin candidate from source. The film and soundtrack are still in review.
+[Watch the trailer](media/openprod-trailer.mp4). It runs for 1:28 at 1920 × 1080 and 60 frames a second. A [moving preview](media/openprod-trailer.webp) sits at the top of the README.
+
+[![A tech house song written, recorded, arranged, mixed, mastered and played on the decks](media/openprod-trailer.webp)](media/openprod-trailer.mp4)
+
+The song is "Side Door", tech house in G minor at 125 BPM, made with OpenProd's own sounds. The voice is computed. Nobody was recorded.
+
+An earlier 48-second film and its source are in [scripts/promo/satin](../scripts/promo/satin/README.md).
