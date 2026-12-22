@@ -1,3 +1,4 @@
+import { barLen } from "../core/time.ts";
 import { needle } from "../record.ts";
 import { app } from "./app.ts";
 import { tc } from "./theme.ts";
@@ -45,8 +46,15 @@ function highlight(src: string) {
 export function codeView(): HTMLElement {
   const codeTracks = app.project.tracks.filter((t) => t.code !== undefined);
   if (!codeTracks.length) {
-    return h("div", { class: "empty col" }, h("p", null, "Live coding plays patterns in time with the rest of the studio."),
-      button("Add a code track", () => { addTrack("code"); app.view = "code"; app.render(); }));
+    const start = (i?: number) => {
+      addTrack("code");
+      const t = app.track, ex = EXAMPLES[i ?? -1];
+      if (t && ex) { t.code = ex[1]; t.instrument = ex[2] === "drums" ? { type: "drums", params: defaultDrums() } : { type: "synth", params: defaultSynth() }; app.compile(t); app.changed({ rebuild: t }); }
+      app.view = "code"; app.render();
+    };
+    return h("div", { class: "code-start" }, h("h2", null, "Write music as text"), h("p", { class: "muted" }, "A pattern is one short line. It plays in time with the rest of the song and changes the moment you run it."),
+      h("div", { class: "code-cards" }, ...EXAMPLES.map(([name, src], i) => { const pre = h("pre", { class: "code-hl" }); pre.innerHTML = highlight(src); return h("button", { class: "code-card", onclick: () => start(i) }, h("strong", null, name), pre); })),
+      button("Add a code track", () => start(), { class: "primary" }));
   }
   const t = codeTracks.find((x) => x.id === app.selTrack) ?? codeTracks[0];
   app.selTrack = t.id;
@@ -58,6 +66,7 @@ export function codeView(): HTMLElement {
 
   const run = () => {
     t.code = ta.value;
+    app.holdCode(t.code, false);
     app.compile(t);
     err.textContent = app.codeErrors.get(t.id) ?? "";
     ed.classList.toggle("bad", app.codeErrors.has(t.id));
@@ -67,7 +76,7 @@ export function codeView(): HTMLElement {
     status.textContent = app.engine.patterns.has(t.id) ? "running" : "stopped";
   };
   const stop = () => { app.engine.patterns.delete(t.id); status.textContent = "stopped"; };
-  ta.addEventListener("input", () => { pre.innerHTML = highlight(ta.value); t.code = ta.value; app.changed({ render: false }); });
+  ta.addEventListener("input", () => { pre.innerHTML = highlight(ta.value); if (t.code !== undefined && app.isHeld(t.code)) app.holdCode(ta.value); t.code = ta.value; app.changed({ render: false }); });
   ta.addEventListener("scroll", () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
   ta.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
@@ -121,7 +130,7 @@ function drawPattern(c: HTMLCanvasElement, t: Track) {
     const g = c.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, hh);
-    const now = app.engine.playing ? app.engine.beat / 4 : 0;
+    const now = app.engine.playing ? app.engine.beat / barLen(app.project.sig) : 0;
     const from = Math.floor(now), span = 2;
     g.fillStyle = tc("bg3");
     for (let k = 0; k <= span * 4; k++) g.fillRect((k / (span * 4)) * w, 0, 1, hh);

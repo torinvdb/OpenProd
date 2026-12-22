@@ -21,15 +21,21 @@ The column on the right lists scenes. Click a scene's needle to launch every cli
 
 ## Tracks
 
-Use **+ Synth**, **+ Drums**, **+ Sampler**, **+ Code** or **+ MIDI out** above the grid. Each track has a mixer strip under its clips: sends A (reverb) and B (delay), pan, fader, a meter, solo, and the track number button, which turns the track off and on.
+Use **+ Audio**, **+ Synth**, **+ Drums**, **+ Sampler**, **+ Code** or **+ MIDI out** above the grid. Each track has a mixer strip under its clips: sends A (reverb) and B (delay), pan, fader, a meter, solo, and the track number button, which turns the track off and on.
 
 ## The note editor
 
-- **Piano roll** for synths and samplers. Click to draw, drag to move, drag the end to resize, right-click or Delete to remove.
-- **Drum steps** for drum tracks, one row per pad.
-- **Length** sets the loop length. **Grid** sets the snap. **Quantize** snaps notes to the grid.
-- **-12, -1, +1, +12** transpose. **x2** doubles the clip. **Clear** empties it. **MIDI file** exports the clip.
+- **Pencil** draws and moves notes. **Arrow** selects with a box. Shift-click adds to the selection.
+- Drag a note's end to resize it. Right-click or Delete removes it. Arrow keys move the selection, with Shift for an octave.
+- **Grid** sets the snap, with triplets. Hold Shift to move freely.
+- **Key** shades the notes of the song's key. **Stay in key** keeps new and moved notes on it.
+- **Chord** draws a whole chord with one click.
+- The strip below sets velocity. Drag across it to draw a curve.
+- **Quantize** moves notes to the grid. **More** has humanize, legato, octaves, reverse, double and MIDI export.
+- Drum tracks show one row per pad. Drag to paint hits.
 
 ## Quantized launch
 
 Clips and scenes launch on the next bar line, so everything stays in time. While nothing plays, launching a clip arms it to start with the transport.
+
+Audio clips in the grid loop in time with the song. Drop a loop on a cell to add one.

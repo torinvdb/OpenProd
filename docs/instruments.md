@@ -32,6 +32,28 @@ Kits load all 16 pads at once: Synth (no samples), 808 Style, 909 Style, Heavy, 
 
 Plays one sample across the keyboard, or a multisampled instrument with key and velocity zones. Load one from **Instruments** in the browser, drop your own audio file onto it, or import an **SFZ** instrument with its samples.
 
+### Long notes
+
+Strings, pads, organs and other held sounds keep going for as long as you hold the note. OpenProd finds a steady part of the recording and repeats it without a click. Pianos, guitars and drums ring out as they were recorded. **Hold long notes** in the sampler turns this on or off.
+
+## Note effects
+
+These sit before the instrument and change the notes it gets. They work on clips, on the keyboard and on MIDI input. Add them from the device panel under **Notes**.
+
+| Effect | What it does |
+| --- | --- |
+| Arpeggiator | Plays the held notes one after the other. Order, speed, octaves, length, and hold |
+| Chord | Turns each note into a chord. Triads and sevenths follow the key of the song |
+| Scale | Moves wrong notes onto the key, or shifts everything up or down |
+
+They run from left to right, so Chord followed by Arpeggiator plays broken chords from single keys. The clip keeps your original notes. **Write into the clips** turns what you hear into notes you can edit.
+
+![Chord and arpeggiator before a synth](media/note-effects.png)
+
+## Plugins
+
+See [Plugins](plugins.md) for effects and instruments from other makers.
+
 ## Sound library
 
 Everything in the library is CC0 (public domain). You can use it in anything, commercial or not, with no credit needed.

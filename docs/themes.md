@@ -14,6 +14,8 @@ Signal Terminal uses compact spacing, opaque panels and monospaced type.
 
 ![Simple in Signal Terminal](media/terminal.png)
 
+To change the layout, the top bar or the shortcuts, see [Make it yours](interface.md#make-it-yours).
+
 ## Themes
 
 - **Presets.** 45 themes including OpenProd's own (Tempered Glass, Graphite, Midnight, Daylight, High Contrast and more), editor classics, light themes, and retro and terminal looks.

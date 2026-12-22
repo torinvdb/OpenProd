@@ -10,12 +10,13 @@
 
 OpenProd is a free, open source music studio in your browser. Start with a beat on your phone or arrange a full track on your laptop. Projects stay in this browser until you export them. No account or runtime packages are required.
 
-[![OpenProd first run with the record, tonearm and four starting choices](docs/media/intro.png)](https://torinvdb.github.io/OpenProd/)
+[![OpenProd first run with the record, tonearm and five starting choices](docs/media/intro.png)](https://torinvdb.github.io/OpenProd/)
 
 ## Choose where to start
 
 | First run | Try this |
 | --- | --- |
+| **Record a song** | Plug in or use the built-in microphone. Count in, record takes over a loop and keep the best one. |
 | **Make a beat** | Tap a Tom step in the playing four-track loop. Undo it or switch to Studio with the notes intact. |
 | **Produce a track** | Build Night Drive one layer at a time. Press Listen and queue the next layer for an eight-bar boundary. |
 | **Engineer sounds** | Audition a synth, adjust the filter and save a patch. Open All controls for modulation, wavetables and sample layers. |
@@ -35,15 +36,20 @@ Under **Songs → Generate music**, choose a genre or save your own rhythm and s
 
 ## Inside Studio
 
-![Night Drive in Session with its keyboard and piano roll](docs/media/session.png)
+![A song on the timeline with the sound browser and editor](docs/media/arrange.png)
 
-| Sound Design | Arrangement |
+Press **Ctrl+K** to find any command, sound or effect. [Make it yours](docs/interface.md#make-it-yours): pick a workspace, choose the views and buttons, move the panels and change every shortcut.
+
+| Sound Design | Recording |
 | --- | --- |
-| ![Synth filter and patch library](docs/media/synth.png) | ![Night Drive timeline](docs/media/arrange.png) |
+| ![Synth filter and patch library](docs/media/synth.png) | ![A recorded vocal with its pitch line](docs/media/recording.png) |
 | **Mixer** | **Master** |
 | ![Mixer faders, group routing and master level](docs/media/mixer.png) | ![Loudness before and after mastering](docs/media/master.png) |
 
-- [Session](docs/session.md) and [Arrange](docs/arrangement.md) share clips. Record notes from the keyboard, draw automation or [live code a pattern](docs/live-coding.md).
+- [Record](docs/recording.md) voice and instruments. Combine the best parts of several takes, pin words and hits to the beat, and move single notes. The file never changes.
+- [Session](docs/session.md) and [Arrange](docs/arrangement.md) share clips. Record notes from the keyboard, draw automation, tempo and time signature changes, or [live code a pattern](docs/live-coding.md).
+- [Work together](docs/together.md) on one song from several computers, joined directly, without a server or an account.
+- Add an arpeggiator, chords or a scale [before an instrument](docs/instruments.md#note-effects), and [plugins made for browsers](docs/plugins.md).
 - [Sound Design](docs/interface.md#sound-design) combines native Web Audio synthesis, drums, samples and ordered effects. The [sound library](docs/sounds.md) includes original procedural sounds and optional CC0 downloads.
 - [Mix](docs/mixer.md) tracks through Drums, Bass or Music groups. Compare loudness with a reference in [Master](docs/mastering.md). [Export](docs/export.md) audio, stems, MIDI or a DAWproject file.
 - [Night Drive and Second Sun](docs/example-songs.md) are 128-bar progressive tech house arrangements at 128 BPM. Both have 32-bar drum intros and outros.

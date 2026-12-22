@@ -13,7 +13,6 @@
 [data-light="1"] .entry-grid button:not(.entry-beat) .ic, [data-light="1"] .sound-pad .ic { color:var(--text); }
 [data-light="1"] .beat-row .step[aria-pressed=true] { border-color:var(--text); }
 [data-light="1"] .step-numbers + .beat-row .step[aria-pressed=true]::after { background:var(--accent-text); }
-@media(max-width:1100px) { .top .views { overflow-x:auto; } }
 @media(max-width:420px) {
   .beat-page header { padding:10px; gap:6px; }
   .beat-page header .mode-btn { padding:0 8px; }

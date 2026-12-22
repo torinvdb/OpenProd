@@ -34,7 +34,7 @@ Usage
       --osc-in <n>             UDP port to receive OSC on (default 9000)
       --osc-out <host:port>    where to send OSC from the studio (default 127.0.0.1:9001)
   npx openprod render <what>   render a song or project to audio (needs Chrome and playwright-core)
-      <what>                   an example song id (night-drive, second-sun) or a .openprod file
+      <what>                   an example song id (night-drive, second-sun, low-water) or a .openprod file
       -o <file>                output file (default: <name>.wav)
       --format <f>             wav16, wav24, aiff16, aiff24, flac16, flac24 (default wav24)
       --master <lufs>          also master it to this loudness, for example -14 or -9

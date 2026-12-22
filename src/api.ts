@@ -4,6 +4,8 @@ import { inheritRender } from "./io/render-info.ts";
 // Everything here is also reachable from the UI; nothing needs a server.
 import { app, type View } from "./ui/app.ts";
 import { djApi } from "./ui/dj.ts";
+import { addTrack } from "./ui/session.ts";
+import { importAudio } from "./ui/recording.ts";
 import { SONGS, run } from "./songs/index.ts";
 import { finishSong, startGuide } from "./ui/guide.ts";
 import { Controls } from "./core/controls.ts";
@@ -11,8 +13,11 @@ import { encodeAudio, type ExportFormat } from "./io/audio.ts";
 import { limit } from "./master/limiter.ts";
 import { integratedLufs, truePeak, toDb } from "./master/loudness.ts";
 import { master as masterChain } from "./master/match.ts";
-import type { Project } from "./core/project.ts";
-import { AUTO_SPEC } from "./core/automation.ts";
+import { uid, type Project } from "./core/project.ts";
+import type { SigChange, TempoPoint } from "./core/time.ts";
+import { NOTE_FX_DEFAULTS, validNoteFx, type NoteFxType } from "./core/midi-fx.ts";
+import { parseProject } from "./io/songs.ts";
+import { AUTO_SPEC, autoSpec, targetsFor } from "./core/automation.ts";
 
 const chans = (b: AudioBuffer) => [b.getChannelData(0), b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)];
 const toBuffer = (chs: Float32Array[], sr: number) => {
@@ -20,6 +25,8 @@ const toBuffer = (chs: Float32Array[], sr: number) => {
   chs.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
   return b;
 };
+
+const check = (part: Partial<Project>) => parseProject(JSON.stringify({ ...app.project, ...part }));
 
 export const api = {
   version: 1,
@@ -32,10 +39,33 @@ export const api = {
   play(fromBeat?: number) { app.play(fromBeat); },
   stop() { app.stop(); },
   tempo(bpm: number) { app.engine.setTempo(bpm); app.render(); },
+  // Tempo changes along the timeline: [{ beat: 32, bpm: 90 }, { beat: 48, bpm: 120 }]. With `glide` on a point, the tempo moves evenly to the next one.
+  tempoMap(points: TempoPoint[]) { app.checkpoint(); app.project.tempo = check({ tempo: [...points].sort((a, b) => a.beat - b.beat) }).tempo; app.changed({ rebuild: true }); },
+  // Time signature changes: [{ bar: 8, sig: [3, 4] }]. Bars count from 0.
+  signatures(changes: SigChange[]) { app.checkpoint(); app.project.sigs = check({ sigs: [...changes].sort((a, b) => a.bar - b.bar) }).sigs; app.changed(); },
+  // Note effects of a track, in order: [{ type: "chord" }, { type: "arp", p: { rate: 0.25 } }].
+  noteEffects(track: string, list: { type: NoteFxType; p?: Record<string, number> }[]) {
+    const t = app.project.tracks.find((x) => x.id === track || x.name === track);
+    if (!t) throw new Error(`No track "${track}"`);
+    const fx = list.map(({ type, p }) => ({ id: uid("n"), type, on: true, p: { ...NOTE_FX_DEFAULTS[type], ...p } }));
+    if (!validNoteFx(fx)) throw new Error("noteEffects takes arp, chord and scale, with numbers for their settings");
+    app.checkpoint(); t.noteFx = fx; app.changed();
+  },
   scene(n: number) { app.engine.launchScene(n); if (!app.engine.playing) app.play(); },
   arrangement(on = true) { app.stop(); app.engine.mode = on ? "arrange" : "session"; app.render(); },
   changed() { app.changed({ rebuild: true }); },
-  automationTargets: () => Object.entries(AUTO_SPEC).map(([id, s]) => ({ id, ...s })),
+  // With a track name or id, the parameters of its effects are listed too.
+  automationTargets(track?: string) {
+    const t = track === undefined ? undefined : app.project.tracks.find((x) => x.id === track || x.name === track);
+    return t ? targetsFor(t).flatMap((id) => { const s = autoSpec(id, t); return s ? [{ id, ...s }] : []; }) : Object.entries(AUTO_SPEC).map(([id, s]) => ({ id, ...s }));
+  },
+  // Puts an audio file on the timeline: a track name (made if it is missing), a beat, and the tempo it was played at.
+  async addAudio(file: Blob, opts: { track?: string; beat?: number; name?: string } = {}) {
+    let t = app.project.tracks.find((x) => x.name === opts.track && x.instrument.type === "audio");
+    if (!t) { addTrack("audio"); t = app.track!; if (opts.track) t.name = opts.track; }
+    await importAudio([new File([file], opts.name ?? "Audio.wav", { type: file.type })], { track: t, beat: opts.beat ?? 0 });
+    return { track: t.id };
+  },
 
   // ----- example songs -----
   songs: () => SONGS.map((s) => ({ id: s.id, name: s.name, about: s.about, steps: s.steps.map((x) => x.title) })),

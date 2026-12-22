@@ -15,7 +15,7 @@ let patchesOpen = innerWidth > 760;
 let pitch = 60;
 
 function scope(track: Track) {
-  const c = h("canvas", { width: 540, height: 72, "aria-label": "Output waveform" });
+  const c = h("canvas", { width: 1600, height: 160, "aria-label": "Output waveform" });
   const out = h("output", { "aria-label": "Peak level", "aria-live": "off" }, "Silent");
   const meter = app.engine.channels.get(track.id)?.meter;
   if (meter) {
@@ -34,10 +34,10 @@ function scope(track: Track) {
       g.beginPath();
       samples.forEach((x, i) => {
         peak = Math.max(peak, Math.abs(x));
-        g.lineTo(i * c.width / samples.length, 36 - (reduced ? 0 : x * 34));
+        g.lineTo(i * c.width / samples.length, 80 - (reduced ? 0 : x * 150));
       });
       g.strokeStyle = getComputedStyle(c).color;
-      g.lineWidth = 2;
+      g.lineWidth = 3;
       g.stroke();
       out.textContent = peak < 0.0001 ? "Silent" : (20 * Math.log10(peak)).toFixed(1) + " dBFS";
     };
@@ -152,9 +152,8 @@ export function soundDesign() {
     track.instrument = { type: "synth", params: { ...defaultSynth(), wave1: "sine", mix: 0, res: 0.7, fenv: 0, cutoff: 9000 } };
     app.changed({ rebuild: track });
   };
-  const top = h("div", { class: "bench-line" }, h("h1", null, "Sound Design"),
-    button("New synth", init), button("New drums", () => addTrack("drums")), button("New sampler", () => addTrack("sampler")));
-  if (!t) return h("section", { class: "bench" }, top);
+  const make = [button("New synth", init), button("New drums", () => addTrack("drums")), button("New sampler", () => addTrack("sampler"))];
+  if (!t) return h("section", { class: "bench" }, h("div", { class: "bench-line" }, h("h1", null, "Sound Design"), ...make));
   const tracks = select(t.id, app.project.tracks.map(x => [x.id, x.name]), v => {
     app.selTrack = v;
     app.selClip = null;
@@ -197,7 +196,7 @@ export function soundDesign() {
     pitch = note.valueAsNumber;
     app.engine.audition(t.id, pitch, 0.78, 0.68);
   }, { class: "primary", title: "Play the selected note with this track’s effects" });
-  const rack = deviceView();
+  const rack = deviceView(true), source = editSource(t), plain = t.instrument.type === "synth" && !t.instrument.params.harmonics;
   if (app.engine.playing) {
     for (const b of rack.querySelectorAll<HTMLButtonElement>(".tools button, .addfx button")) {
       b.disabled = true;
@@ -205,15 +204,15 @@ export function soundDesign() {
     }
   }
   return h("section", { class: "bench" + (advanced ? " advanced" : "") },
-    top, h("div", { class: "bench-line bench-play" }, tracks, h("label", null, "Note ", note), play, scope(t)),
-    h("details", { open: patchesOpen, class: "patches", ontoggle: (e: Event) => {
+    h("div", { class: "bench-line bench-top" }, h("h1", null, "Sound Design"), tracks, h("label", null, "Note ", note), play, h("span", { class: "grow" }), ...make),
+    scope(t),
+    h("div", { class: "bench-line bench-tools" },
+      button(advanced ? "Fewer controls" : "All controls", () => { advanced = !advanced; app.render(); }),
+      h("details", { open: patchesOpen, class: "patches", ontoggle: (e: Event) => {
       const el = e.target as HTMLDetailsElement;
       if (el.isConnected) patchesOpen = el.open;
-    } }, h("summary", null, "Patch library"), h("div", { class: "bench-line" }, name, save, saved, load)), msg,
-    h("div", { class: "bench-line" },
-      button(advanced ? "Fewer controls" : "All controls", () => { advanced = !advanced; app.render(); }),
-      h("span", { class: "muted" }, app.engine.playing ? "Stop to reorder effects." : "Play a note to hear changes.")),
+    } }, h("summary", null, "Patch library"), h("div", { class: "bench-line" }, name, save, saved, load)), plain && source), msg,
     advanced && t.instrument.type === "synth" && matrix(t, t.instrument.params),
     advanced && t.instrument.type === "sampler" && layers(t, t.instrument.params),
-    editSource(t), rack);
+    !plain && source, rack);
 }

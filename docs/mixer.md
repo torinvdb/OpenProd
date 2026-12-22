@@ -22,20 +22,34 @@ Every track has a channel: effects, a filter, pan, a fader, two sends and a mete
 
 ## Effects
 
-Add effects to a track from its device panel or from **Audio effects** in the browser. They run top to bottom.
+Add effects to a track from its device panel or from **Audio effects** in the browser. In the mixer, click **+ Effect** on a strip. Signal runs from the first to the last. **Chains** are ready-made sets, such as Lead vocal or Drum bus.
 
 | Effect | Main controls |
 | --- | --- |
-| EQ | Low, mid, high gain, mid frequency, low cut, high cut |
-| Filter | Frequency, resonance, mode (low, band, high), LFO amount and rate |
-| Compressor | Threshold, ratio, attack, release, makeup |
+| EQ | Four bands with frequency and width, low cut, high cut. Drag the points on the curve |
+| Filter | Frequency, resonance, type (low, band, high), LFO amount and rate |
 | Drive | Amount, tone, mix |
+| Bitcrush | Bits, mix |
+| Compressor | Threshold, ratio, attack, release, makeup, with its curve and gain reduction |
+| Gate | Opening level, recovery time, closed level |
+| Limiter | Ceiling, gain, release |
+| Ducker | Dips this track each time the chosen track hits. Use the kick to make room for the bass |
 | Delay | Time in beats, feedback, mix, ping-pong |
 | Reverb | Size, damping, mix |
+| Width | Narrower or wider, and mono below a frequency |
 | Chorus | Rate, depth, mix |
-| Bitcrush | Bits, mix |
+| Phaser | Rate, frequency, sweep, feedback, mix |
+| Tremolo | Speed in beats, amount, level or side to side |
+
+**Plugin...** adds an effect made by someone else for browsers. See [Plugins](plugins.md).
 
 Each effect can be turned off without losing its settings.
+
+A compressor or limiter delays its track by 6 ms. OpenProd holds the other tracks back by the same amount, so everything stays in time.
+
+## Sends
+
+**A Reverb** and **B Delay** have their own strips. Set the size and tone of the shared reverb, and the time and repeats of the shared delay.
 
 ## Master bus
 
@@ -43,4 +57,4 @@ The master channel has a low and high shelf EQ, a glue compressor and a limiter 
 
 ## Automation
 
-Volume, the channel filter, pan and both sends can be automated in the arrangement. See [Arrangement and automation](arrangement.md#automation).
+Volume, the channel filter, pan, both sends and most effect settings can be automated in the arrangement. See [Arrangement and automation](arrangement.md#automation).

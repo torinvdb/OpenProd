@@ -15,6 +15,7 @@ async function loopBuffer(project:Project, part:string){
   const sr=app.ctx.sampleRate, beats=16, seconds=hit?1:beats*60/project.bpm;
   const samples=Math.round(sr*seconds), start=Math.round(sr*((hit?0:seconds)+.112));
   const ctx=new OfflineAudioContext(2,start+samples,sr);
+  await ctx.audioWorklet.addModule("./fx-processor.js");
   const engine=new Engine(ctx);
   const p=structuredClone(project);
   if(part!=="Full mix")p.tracks=p.tracks.filter(t=>t.name===part.replace(/ hit$/,""));

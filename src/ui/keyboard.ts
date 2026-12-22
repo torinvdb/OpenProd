@@ -1,6 +1,8 @@
 import { app } from "./app.ts";
+import { barAt, barLen, floorBar } from "../core/time.ts";
 import { button, h, icon, select } from "./dom.ts";
-import { newClip, type Clip, type Note } from "../core/project.ts";
+import { newClip, type Clip, type Note, type Placement, type Track } from "../core/project.ts";
+import { carve } from "./lanes.ts";
 import { drawRiver, endUserNote, isSounding, onVizNote, pushNote, viz } from "./viz.ts";
 
 // One place for every way of playing notes: the on-screen keyboard, the computer keyboard and MIDI input.
@@ -35,20 +37,47 @@ export function toggleKeys() {
 // Position inside the clip that the selected track is playing, or a new clip started on this bar.
 function recordTarget(trackId: string): { clip: Clip; start: number } | null {
   const eng = app.engine;
-  if (!keys.rec || !eng.playing || eng.mode !== "session") return null;
+  if (!keys.rec || !eng.playing) return null;
   const t = app.project.tracks.find((x) => x.id === trackId);
-  if (!t || t.code !== undefined) return null;
+  if (!t || t.code !== undefined || t.instrument.type === "audio") return null;
+  if (eng.mode === "arrange") return timelineTarget(t);
   const s = eng.slot(trackId);
   if (!keys.checkpointed) { app.checkpoint(); keys.checkpointed = true; }
   if (s.playing !== null && t.slots[s.playing]) return { clip: t.slots[s.playing]!, start: s.startBeat };
   let i = t.slots.findIndex((c) => !c);
   if (i < 0) { i = t.slots.length; for (const tr of app.project.tracks) tr.slots.push(null); app.project.scenes.push(`Scene ${i + 1}`); }
-  const clip = newClip("Recorded", 16, t.hue);
+  const bar = barLen(app.project.sig), clip = newClip("Recorded", 4 * bar, t.hue);
   t.slots[i] = clip;
-  s.playing = i; s.queued = null; s.startBeat = Math.floor(eng.beat / 4) * 4;
+  s.playing = i; s.queued = null; s.startBeat = Math.floor(eng.beat / bar) * bar;
   app.selClip = clip.id;
   app.changed();
   return { clip, start: s.startBeat };
+}
+
+// On the timeline, notes go into a new clip that grows bar by bar while you play. With a loop on, it fills the loop.
+let growing: { track: string; clip: Clip; pl: Placement } | null = null;
+function timelineTarget(t: Track): { clip: Clip; start: number } | null {
+  const eng = app.engine, beat = eng.beat;
+  if (beat < -0.2) return null; // still counting in
+  if (!keys.checkpointed) { app.checkpoint(); keys.checkpointed = true; growing = null; }
+  if (growing?.track !== t.id || !t.lane.includes(growing.pl) || beat < growing.pl.start - 0.2) {
+    const start = eng.loop ? eng.loop[0] : floorBar(app.project, Math.max(0, beat + 0.08)), len = eng.loop ? eng.loop[1] - eng.loop[0] : barAt(app.project, start).len;
+    const clip = newClip("Recorded", len, t.hue), pl: Placement = { clip: clip.id, start, len };
+    carve(t, start, start + len);
+    (t.pool ??= []).push(clip);
+    t.lane.push(pl);
+    growing = { track: t.id, clip, pl };
+    app.selClip = clip.id;
+    app.changed();
+  }
+  const { clip, pl } = growing!;
+  if (beat > pl.start + pl.len - 0.13 && !eng.loop) {
+    const end = pl.start + pl.len, more = barAt(app.project, end).len;
+    carve(t, end, end + more);
+    clip.len = pl.len += more;
+    app.changed();
+  }
+  return { clip, start: pl.start };
 }
 
 export function noteOn(pitch: number, vel = keys.vel) {
@@ -63,7 +92,7 @@ export function noteOn(pitch: number, vel = keys.vel) {
   const target = recordTarget(track);
   if (target) {
     const { clip, start } = target;
-    let pos = (app.engine.beat - start) % clip.len;
+    let pos = Math.max(0, app.engine.beat - start) % clip.len;
     if (keys.quant) pos = (Math.round(pos / keys.quant) * keys.quant) % clip.len;
     const note: Note = { t: pos, d: keys.quant || 0.25, p: pitch, v: Math.round(vel * 100) / 100 };
     clip.notes.push(note);

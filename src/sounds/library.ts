@@ -8,7 +8,7 @@
 //   anything else             a file the user imported, stored in IndexedDB
 
 import { library as store } from "../dj/library.ts";
-import { HITS, INSTS, renderFactory } from "./factory.ts";
+import { HITS, INSTS, renderFactory, type Rendered } from "./factory.ts";
 import { DRUM_NAMES, type DrumParams, type SamplerParams, type Zone } from "../core/project.ts";
 
 export type LibInst = { pack: string; id: string; name: string; cat: string; zones: Zone[]; layers: number; approxMB?: number };
@@ -24,15 +24,16 @@ export const PACKS: Pack[] = [
 // ---------- factory ----------
 
 export const factoryInsts: LibInst[] = INSTS.map((i) => {
-  const roots = [...i.roots].sort((a, b) => a - b);
+  const roots = [...i.roots].sort((a, b) => a - b), layers = i.layers ?? 1;
   return {
-    pack: "factory", id: `factory/${i.id}`, name: i.name, cat: i.cat, layers: 1,
-    zones: roots.map((r, k) => ({
-      s: `factory:inst/${i.id}/${r}`, root: r,
+    pack: "factory", id: `factory/${i.id}`, name: i.name, cat: i.cat, layers,
+    zones: roots.flatMap((r, k) => Array.from({ length: layers }, (_, l) => ({
+      s: layers > 1 ? `factory:inst/${i.id}/${r}/${l}` : `factory:inst/${i.id}/${r}`, root: r,
       lo: k === 0 ? 0 : Math.floor((roots[k - 1] + r) / 2) + 1,
       hi: k === roots.length - 1 ? 127 : Math.floor((r + roots[k + 1]) / 2),
-      vlo: 0, vhi: 1,
-    })),
+      // Velocity layers split the range evenly. Neighbours share their edge; the softer one wins it.
+      vlo: l / layers, vhi: (l + 1) / layers,
+    }))),
   };
 });
 export const factoryHits: LibHit[] = HITS.map((h) => ({ pack: "factory", id: `factory/${h.id}`, name: h.name, cat: h.cat, sample: `factory:${h.id}` }));
@@ -44,6 +45,14 @@ export const KITS: Kit[] = [
   { id: "909", name: "909 Style", pack: "factory", pads: { bd: F("kick-909"), sd: F("snare-tight"), cp: F("clap-wide"), hh: F("hat-tight"), oh: F("hat-open"), lt: F("tom-low"), mt: F("tom-mid"), ht: F("tom-high"), rim: F("rim"), cb: F("cowbell"), cr: F("crash"), rd: F("ride"), sh: F("shaker"), tb: F("tambourine"), perc: F("clave"), fx: F("impact") } },
   { id: "heavy", name: "Heavy", pack: "factory", pads: { bd: F("kick-dist"), sd: F("snare-fat"), cp: F("clap-wide"), hh: F("hat-closed"), oh: F("hat-open"), lt: F("tom-low"), mt: F("tom-mid"), ht: F("tom-high"), rim: F("snap"), cb: F("cowbell"), cr: F("crash"), rd: F("ride"), sh: F("shaker"), tb: F("tambourine"), perc: F("kick-sub"), fx: F("impact") } },
   { id: "lofi", name: "Lo-fi", pack: "factory", pads: { bd: F("kick-lofi"), sd: F("snare-noise"), cp: F("snap"), hh: F("hat-pedal"), oh: F("hat-open"), lt: F("conga-low"), mt: F("conga-high"), ht: F("woodblock"), rim: F("rim"), cb: F("clave"), cr: F("crash"), rd: F("ride"), sh: F("shaker"), tb: F("tambourine"), perc: F("woodblock"), fx: F("downlifter") } },
+  { id: "studio", name: "Acoustic Studio", pack: "factory", pads: { bd: F("ac-kick"), sd: F("ac-snare"), cp: F("hand-clap"), hh: F("ac-hat-closed"), oh: F("ac-hat-open"), lt: F("ac-tom-floor"), mt: F("ac-tom-mid"), ht: F("ac-tom-high"), rim: F("ac-cross-stick"), cb: F("ac-hat-half"), cr: F("ac-crash"), rd: F("ac-ride"), sh: F("ac-snare-ghost"), tb: F("tambourine"), perc: F("ac-hat-pedal"), fx: F("ac-splash") } },
+  { id: "rock", name: "Rock Kit", pack: "factory", pads: { bd: F("ac-kick-open"), sd: F("ac-snare-rimshot"), cp: F("hand-claps"), hh: F("ac-hat-closed"), oh: F("ac-hat-open"), lt: F("ac-tom-floor"), mt: F("ac-tom-mid"), ht: F("ac-tom-high"), rim: F("ac-cross-stick"), cb: F("cowbell"), cr: F("ac-crash"), rd: F("ac-ride"), sh: F("ac-ride-bell"), tb: F("tambourine"), perc: F("ac-china"), fx: F("ac-crash-dark") } },
+  { id: "brushes", name: "Jazz Brushes", pack: "factory", pads: { bd: F("ac-kick-jazz"), sd: F("brush-slap"), cp: F("brush-sweep"), hh: F("ac-hat-pedal"), oh: F("ac-hat-half"), lt: F("ac-tom-floor"), mt: F("ac-tom-mid"), ht: F("ac-tom-high"), rim: F("ac-cross-stick"), cb: F("ac-ride-bell"), cr: F("ac-crash-dark"), rd: F("ac-ride"), sh: F("brush-tap"), tb: F("tambourine"), perc: F("ac-snare-ghost"), fx: F("ac-splash") } },
+  { id: "folk", name: "Folk and Hands", pack: "factory", pads: { bd: F("stomp"), sd: F("hand-clap"), cp: F("hand-claps"), hh: F("shaker"), oh: F("jingle-stick"), lt: F("cajon-bass"), mt: F("frame-drum"), ht: F("bongo-high"), rim: F("knee-slap"), cb: F("bongo-low"), cr: F("ac-crash-dark"), rd: F("ac-ride"), sh: F("brush-tap"), tb: F("tambourine"), perc: F("cajon-slap"), fx: F("stomp-heavy") } },
+  { id: "hands", name: "Hand Drums", pack: "factory", pads: { bd: F("djembe-bass"), sd: F("djembe-slap"), cp: F("hand-clap"), hh: F("shaker"), oh: F("tambourine"), lt: F("conga-low"), mt: F("conga-high"), ht: F("bongo-high"), rim: F("bongo-low"), cb: F("cowbell"), cr: F("jingle-stick"), rd: F("frame-drum"), sh: F("cajon-slap"), tb: F("tambourine"), perc: F("cajon-bass"), fx: F("woodblock") } },
+  { id: "808-classic", name: "808 Classic", pack: "factory", pads: { bd: F("808-kick-long"), sd: F("808-snare"), cp: F("808-clap"), hh: F("808-hat-closed"), oh: F("808-hat-open"), lt: F("808-tom-low"), mt: F("808-tom-mid"), ht: F("808-tom-high"), rim: F("808-rim"), cb: F("808-cowbell"), cr: F("808-cymbal"), rd: F("808-cymbal"), sh: F("808-maracas"), tb: F("tambourine"), perc: F("808-conga"), fx: F("clave") } },
+  { id: "trap", name: "Trap", pack: "factory", pads: { bd: F("808-kick-boom"), sd: F("trap-snare"), cp: F("trap-clap"), hh: F("trap-hat"), oh: F("trap-hat-open"), lt: F("808-tom-low"), mt: F("808-tom-mid"), ht: F("808-tom-high"), rim: F("trap-rim"), cb: F("808-cowbell"), cr: F("808-cymbal"), rd: F("ride"), sh: F("808-maracas"), tb: F("tambourine"), perc: F("808-snare-snappy"), fx: F("808-kick-short") } },
+  { id: "boom-bap", name: "Boom Bap", pack: "factory", pads: { bd: F("boom-kick"), sd: F("boom-snare"), cp: F("clap"), hh: F("boom-hat"), oh: F("hat-open"), lt: F("tom-low"), mt: F("tom-mid"), ht: F("tom-high"), rim: F("rim"), cb: F("cowbell"), cr: F("crash"), rd: F("ride"), sh: F("shaker"), tb: F("tambourine"), perc: F("snap"), fx: F("vinyl-crackle") } },
   { id: "acoustic", name: "Acoustic (VCSL)", pack: "vcsl", pads: { bd: "Bass Drum 1: BDrumNew hit", sd: "Snare Drum, Modern 1: Snare2 HitSN", cp: "Claps: Clap", hh: "Hi-Hat Cymbal: HiHat HitC", oh: "Hi-Hat Cymbal: HiHat HitO", lt: "Tom 2: TomL HitM", mt: "Tom 1: TomH HitS", ht: "Tom 1: TomH HitM", rim: "Snare Drum, Modern 3: Snare4 rimshot", cb: "Cowbells: Cowbell1 Hit", cr: "Clash Cymbals 1: cymbal crash", rd: "Suspended Cymbal 1: susCymb1 hit bell", sh: "Shaker, Small: Shaker Slap", tb: "Tambourine 1: Tamb1 Hit", perc: "Conga: Conga HitN", fx: "Claves: Claves1 Hit" } },
   { id: "hand", name: "Hand Percussion (VCSL)", pack: "vcsl", pads: { bd: "Cajon: Cajon hit1", sd: "Cajon: Cajon hit2", cp: "Claps: SoloClap", hh: "Shaker, Small: ShakerDouble Down", oh: "Tambourine 2: Tamb2 Shake", lt: "Conga: Tumba HitN", mt: "Conga: Conga HitN", ht: "Conga: Quinto HitN", rim: "Bongos: BongoH HitMuted1", cb: "Agogo Bells: Agogo High", cr: "Darbuka: Darbuka 1 hit", rd: "Darbuka: Darbuka 3 hit", sh: "Cabasa: Cabasa1 Hit", tb: "Tambourine 1: Tamb1 Hit", perc: "Bongos: BongoL Hit1", fx: "Guiro: Guiro Fast" } },
 ];
@@ -119,9 +128,25 @@ export function loadSample(ctx: BaseAudioContext, id: string): Promise<AudioBuff
   return p;
 }
 
+// Two workers share the job. Without them (tests, very old browsers) the sound is made here.
+type Job = { ok: (r: Rendered | null) => void; no: (e: Error) => void };
+const jobs = new Map<number, Job>();
+let workers: Worker[] | null = null, count = 0;
+function renderAway(id: string, sr: number): Promise<Rendered | null> {
+  if (typeof Worker === "undefined") return Promise.resolve(renderFactory(id, sr));
+  workers ??= [0, 1].map(() => {
+    const w = new Worker(new URL("./render.worker.ts", import.meta.url), { type: "module" });
+    w.onmessage = (e: MessageEvent<{ n: number; r: Rendered | null }>) => { jobs.get(e.data.n)?.ok(e.data.r); jobs.delete(e.data.n); };
+    w.onerror = (e) => { for (const j of jobs.values()) j.no(new Error(e.message || "The sound could not be made")); jobs.clear(); };
+    return w;
+  });
+  const n = count++;
+  return new Promise((ok, no) => { jobs.set(n, { ok, no }); workers![n % 2].postMessage({ n, id, sr }); });
+}
+
 async function load(ctx: BaseAudioContext, id: string): Promise<AudioBuffer | null> {
   if (id.startsWith("factory:")) {
-    const r = renderFactory(id.slice(8), ctx.sampleRate);
+    const r = await renderAway(id.slice(8), ctx.sampleRate);
     if (!r) return null;
     const b = ctx.createBuffer(r.ch.length, r.ch[0].length, r.sr);
     r.ch.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
@@ -139,8 +164,11 @@ async function load(ctx: BaseAudioContext, id: string): Promise<AudioBuffer | nu
   return ctx.decodeAudioData(await blob.arrayBuffer());
 }
 
+// Which of our own instruments sustain. For the rest of the library, the player listens to the recording.
+const sustains = (i: LibInst) => i.pack !== "factory" ? undefined : /Pads|Bowed|Reeds|Leads/.test(i.cat) || /organ|lap-steel|sine-sub|warm-bass|reese/.test(i.id);
+
 export function samplerFor(inst: LibInst): SamplerParams {
-  return { root: 60, a: 0.002, r: inst.cat === "Pads" ? 0.8 : 0.35, gain: 0.85, loop: false, zones: inst.zones, name: inst.name };
+  return { root: 60, a: 0.002, r: inst.cat === "Pads" ? 0.8 : 0.35, gain: 0.85, loop: false, zones: inst.zones, name: inst.name, ...(sustains(inst) === undefined ? {} : { hold: sustains(inst) }) };
 }
 
 // ---------- SFZ import ----------

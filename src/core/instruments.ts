@@ -1,5 +1,6 @@
 import type { DrumParams, SamplerParams, SynthParams, Wave, Zone } from "./project.ts";
 import { depths, loopCopy, maxRoutes, validRoute } from "./routing.ts";
+import { holdOf, holds } from "./sustain.ts";
 import { mtof } from "./util.ts";
 
 export type Trigger = { time: number; pitch: number; vel: number; dur: number; params?: Record<string, number | string> };
@@ -9,6 +10,8 @@ export interface Instrument {
   stopAll(time: number): void;
   // Ends a held note (one played with Trigger.dur = HELD) with its normal release.
   release?(pitch: number, time: number): void;
+  dispose?(): void;
+  late?: number; // seconds of delay it adds
 }
 
 // Duration used for notes held from a keyboard until release() is called.
@@ -476,7 +479,13 @@ export class Sampler implements Instrument {
     const begin = Math.min(0.99, Math.max(0, Number(pr.begin ?? p.start ?? 0))) * z.buf.duration;
     const end = Math.min(z.buf.duration, Math.max(begin + 0.001, (p.end ?? 1) * z.buf.duration));
     let stopAt = tr.time + tr.dur + p.r * 2 + 0.05;
-    if (p.loop) {
+    const long = !p.loop && p.start === undefined && p.end === undefined && pr.begin === undefined && holds(this.p) &&
+      (tr.dur + p.r * 2) * s.playbackRate.value > z.buf.duration - 0.05 ? holdOf(ctx, z.buf, this.p.hold === true) : null;
+    if (long) {
+      s.loop = true;
+      s.loopStart = long.start;
+      s.loopEnd = long.end;
+    } else if (p.loop) {
       s.loopStart = (p.start ?? 0) * z.buf.duration;
       s.loopEnd = end;
     } else if (p.end !== undefined || p.start !== undefined) {
@@ -488,7 +497,7 @@ export class Sampler implements Instrument {
       stopAt = Math.min(stopAt, finish);
     }
     last.connect(g).connect(this.bus.input(this.out));
-    s.buffer = p.loop && p.seamMs ? loopCopy(ctx, z.buf, s.loopStart, end, p.seamMs) : z.buf;
+    s.buffer = long ? long.buffer : p.loop && p.seamMs ? loopCopy(ctx, z.buf, s.loopStart, end, p.seamMs) : z.buf;
     s.start(tr.time, begin);
     s.stop(stopAt);
     this.bus.track(s, tr.time);

@@ -16,7 +16,7 @@ Pick the format once under **Audio format**. It is used by Mixdown, the Master v
 | --- | --- |
 | Mixdown | The arrangement, with automation, through a brickwall limiter at the master ceiling |
 | Mixdown to DJ library | Same, then analysed and added to the DJ library |
-| Stems (zip of WAVs) | One 24-bit WAV per track, all starting at bar 1, for any DAW |
+| Stems (zip of WAVs) | One 24-bit WAV per track, for any DAW. The first sample is bar 1, so the tracks line up |
 
 Imports accept WAV, AIFF, FLAC, MP3, AAC/M4A, Ogg and Opus (what your browser can decode, plus AIFF, which OpenProd decodes itself).
 

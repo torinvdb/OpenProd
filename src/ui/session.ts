@@ -1,24 +1,28 @@
 import { safeHue } from "./theme.ts";
 import { app } from "./app.ts";
-import { button, fader, h, icon, knob, peakDb } from "./dom.ts";
+import { button, fader, h, icon, knob, peakDb, pickFile, toast } from "./dom.ts";
+import { paintClip } from "./arrange.ts";
 import { meter } from "./mixer.ts";
+import { barLen } from "../core/time.ts";
 import { needle } from "../record.ts";
-import { defaultDrums, defaultSynth, newClip, newTrack, type Instrument, type Track } from "../core/project.ts";
+import { defaultDrums, defaultSynth, newClip, newTrack, uid, type Clip, type Instrument, type Track } from "../core/project.ts";
 
 export function trackKind(t: Track) {
   if (t.code !== undefined) return "Code";
-  return { synth: "Synth", drums: "Drums", sampler: "Sampler", midi: "MIDI out" }[t.instrument.type];
+  return { synth: "Synth", drums: "Drums", sampler: "Sampler", midi: "MIDI out", audio: "Audio", plugin: "Plugin" }[t.instrument.type];
 }
 
-export function addTrack(kind: "synth" | "drums" | "sampler" | "code" | "midi") {
-  app.checkpoint();
+export type TrackType = "audio" | "synth" | "drums" | "sampler" | "code" | "midi";
+export function addTrack(kind: TrackType, undo = true) {
+  if (undo) app.checkpoint();
   const p = app.project;
   const hue = (p.tracks.length * 67 + 20) % 360;
   const inst: Instrument = kind === "drums" ? { type: "drums", params: defaultDrums() }
     : kind === "sampler" ? { type: "sampler", params: { root: 60, a: 0.002, r: 0.2, gain: 0.8, loop: false } }
+    : kind === "audio" ? { type: "audio", params: { input: "", mono: true, monitor: false } }
     : kind === "midi" ? { type: "midi", params: { port: "", channel: 1 } }
     : { type: "synth", params: defaultSynth() };
-  const name = { synth: "Synth", drums: "Drums", sampler: "Sampler", code: "Code", midi: "MIDI" }[kind];
+  const name = { synth: "Synth", drums: "Drums", sampler: "Sampler", code: "Code", midi: "MIDI", audio: "Audio" }[kind];
   const t = newTrack(`${name} ${p.tracks.filter((x) => x.name.startsWith(name)).length + 1}`, inst, hue, p.scenes.length);
   if (kind === "code") t.code = `// Patterns run in time with the transport. Ctrl+Enter to update.\nnote("c3 [eb3 g3] bb2 <f3 g3>")\n  .cutoff(1800)`;
   p.tracks.push(t);
@@ -30,11 +34,18 @@ export function addTrack(kind: "synth" | "drums" | "sampler" | "code" | "midi") 
 export function addTrackMenu() {
   return h("div", { class: "addtrack" },
     h("span", { class: "dim xs" }, "Add"),
-    ...(["synth", "drums", "sampler", "code", "midi"] as const).map((k) =>
-      button(h("span", null, icon("plus"), { synth: "Synth", drums: "Drums", sampler: "Sampler", code: "Code", midi: "MIDI out" }[k]), () => addTrack(k), { class: "ghost xs" })));
+    ...(["audio", "synth", "drums", "sampler", "code", "midi"] as const).map((k) =>
+      button(h("span", null, icon("plus"), { audio: "Audio", synth: "Synth", drums: "Drums", sampler: "Sampler", code: "Code", midi: "MIDI out" }[k]), () => addTrack(k), { class: "ghost xs" })));
 }
 
 const dbFmt = (v: number) => (v <= -59.5 ? "-inf" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`);
+
+// Launching a clip hands playback to the grid.
+function toClips() {
+  if (app.engine.mode === "session") return;
+  if (app.engine.playing) app.stop();
+  app.engine.mode = "session";
+}
 
 export function sessionView(): HTMLElement {
   const p = app.project, eng = app.engine;
@@ -67,8 +78,9 @@ export function sessionView(): HTMLElement {
           app.selTrack = t.id;
           if (!clip) {
             if (t.code !== undefined) return;
+            if (t.instrument.type === "audio") { void loadLoop(t, si); return; }
             app.checkpoint();
-            const c = newClip(`Clip ${si + 1}`, 4, t.hue);
+            const c = newClip(`Clip ${si + 1}`, barLen(app.project.sig), t.hue);
             t.slots[si] = c;
             app.selClip = c.id;
             app.detail = "clip";
@@ -79,13 +91,13 @@ export function sessionView(): HTMLElement {
           app.detail = "clip";
           app.render();
         },
-        ondblclick: () => { if (clip) { eng.launch(t.id, si); if (!eng.playing) app.play(); app.render(); } },
+        ondblclick: () => { if (clip) { toClips(); eng.launch(t.id, si); if (!eng.playing) app.play(); app.render(); } },
       });
       if (clip) {
         cell.append(
-          button(needle(playing, "mini", `clip-${t.id}-${si}`), (e) => { e.stopPropagation(); eng.launch(t.id, playing ? null : si); if (!eng.playing && !playing) app.play(); app.render(); }, { class: "launch", title: playing ? "Stop clip" : "Launch clip" }),
+          button(needle(playing, "mini", `clip-${t.id}-${si}`), (e) => { e.stopPropagation(); toClips(); eng.launch(t.id, playing ? null : si); if (!eng.playing && !playing) app.play(); app.render(); }, { class: "launch", title: playing ? "Stop clip" : "Launch clip" }),
           h("span", { class: "clip-name" }, clip.name),
-          miniRoll(clip.notes, clip.len),
+          clip.audio ? miniWave(clip) : miniRoll(clip.notes, clip.len),
         );
       } else {
         cell.append(h("span", { class: "slot-btn" }));
@@ -93,7 +105,7 @@ export function sessionView(): HTMLElement {
       grid.append(cell);
     }
     grid.append(h("div", { class: "cell scene" },
-      button(needle(eng.playing && p.tracks.some(t => t.slots[si] && eng.slot(t.id).playing === si), "mini"), () => { eng.launchScene(si); if (!eng.playing) app.play(); app.render(); }, { class: "launch", title: `Launch ${scene}`, id: `[Scene].launch_${si + 1}` }),
+      button(needle(eng.playing && p.tracks.some(t => t.slots[si] && eng.slot(t.id).playing === si), "mini"), () => { toClips(); eng.launchScene(si); if (!eng.playing) app.play(); app.render(); }, { class: "launch", title: `Launch ${scene}`, id: `[Scene].launch_${si + 1}` }),
       h("span", { class: "scene-name", contentEditable: "true", onblur: (e: Event) => { app.checkpoint(); p.scenes[si] = (e.target as HTMLElement).textContent?.trim() || scene; app.changed({ render: false }); } }, scene),
       h("span", { class: "dim xs" }, String(si + 1))));
   });
@@ -144,6 +156,29 @@ function masterCell() {
       fader({ value: m.vol, min: -60, max: 6, def: 0, id: "[Master].volume", label: "Main volume", onInput: (v) => { m.vol = v; dbEl.textContent = dbFmt(v); app.changed({ mix: true, render: false }); } }),
       meter(() => [peakDb(eng.master.meterL), peakDb(eng.master.meterR)]),
       h("div", { class: "mc-btns" }, dbEl)));
+}
+
+// An empty slot on an audio track asks for a file. Loops follow the tempo of the song.
+async function loadLoop(t: Track, si: number) {
+  const [f] = await pickFile("audio/*");
+  if (!f) return;
+  const id = uid("aud"), name = f.name.replace(/\.[^.]+$/, "");
+  let buf: AudioBuffer;
+  try { buf = await app.addSample(f, id); } catch { toast("That file could not be read as audio", "error"); return; }
+  // Take the tempo from the name, or assume a whole number of bars near the song's tempo.
+  const said = Number(/(\d{2,3}(?:\.\d+)?)\s*bpm/i.exec(name)?.[1]), beats = buf.duration * (said >= 50 && said <= 220 ? said : app.project.bpm) / 60;
+  const len = [4, 8, 16, 32, 64].reduce((a, b) => (Math.abs(Math.log(b / beats)) < Math.abs(Math.log(a / beats)) ? b : a));
+  app.checkpoint();
+  const c: Clip = { ...newClip(name.slice(0, 40), len, t.hue), audio: { s: id, off: 0, gain: 0, fadeIn: 0.002, fadeOut: 0.004, bpm: said >= 50 && said <= 220 ? said : Math.min(300, Math.max(30, (len * 60) / buf.duration)), warp: "stretch" } };
+  t.slots[si] = c;
+  app.selTrack = t.id; app.selClip = c.id; app.detail = "clip";
+  app.changed({ audio: true });
+}
+
+function miniWave(c: Clip) {
+  const el = h("canvas", { class: "miniroll", width: 220, height: 24 });
+  requestAnimationFrame(() => paintClip(el, c, { len: c.len }, 220, 24, getComputedStyle(el).color));
+  return el;
 }
 
 function miniRoll(notes: { t: number; d: number; p: number }[], len: number) {

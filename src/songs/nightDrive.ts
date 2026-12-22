@@ -15,7 +15,7 @@ const harmony = [[53, 56, 60], [51, 55, 58], [49, 53, 56], [51, 55, 58]];
 export const nightDrive: Song = {
   id: "night-drive", name: "Night Drive",
   about: "Dry, swinging tech house in F minor. A low pluck answers the bass and returns an octave higher.",
-  start: () => emptySong("Night Drive", 128, ["Pulse", "Pocket", "Call", "Hush", "Lift", "Drop", "Answer", "Exit"]),
+  start: () => emptySong("Night Drive", 128, ["Pulse", "Pocket", "Call", "Hush", "Lift", "Drop", "Answer", "Exit"], { root: 5, scale: "minor" }),
   steps: [
     {
       title: "Find the pocket", say: "The kick stays straight. The quieter sixteenths sit just behind it.",

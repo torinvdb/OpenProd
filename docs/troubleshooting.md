@@ -4,13 +4,23 @@
 
 - Press **Start the studio**. Browsers only allow audio after a click or tap.
 - On iPhone and iPad, turn off silent mode (the switch on the side), or use headphones.
-- Check that the track is on (its number button is lit) and not muted by a solo on another track.
+- Check that the track is on and not muted by a solo on another track.
 
 ## Crackles or dropouts
 
 - Close other heavy tabs and apps.
 - Lower the number of unison voices on synths and pads, or turn off effects you do not need.
 - On phones, plug in the charger: some phones slow the CPU on battery saver.
+
+## No sound from the microphone
+
+- Allow the microphone when the browser asks. If you blocked it, use the icon at the left of the address bar.
+- Pick the right input on the audio track and press **Check the level**.
+- The site must be on https or localhost.
+
+## Takes are early or late
+
+Open the gear, go to **Recording** and choose **Measure the delay**. Avoid Bluetooth for recording.
 
 ## MIDI device not found
 

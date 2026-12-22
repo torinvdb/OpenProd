@@ -43,6 +43,7 @@ test("turntables reflect playback without gating transport or restarting on redr
     assert.ok(box.x >= 0 && box.x + box.width <= width);
     await page.evaluate(() => {
       const e = openprod.engine;
+      openprodApi.view("session");
       e.launchScene(0);
       const play = e.play.bind(e);
       e.play = (...args) => {
@@ -70,7 +71,8 @@ test("turntables reflect playback without gating transport or restarting on redr
       await page.waitForFunction(() => openprod.engine.slot(openprod.project.tracks[0].id).playing === null);
       await page.waitForFunction(() => !document.querySelector(".slot .needle").classList.contains("is-playing"));
     }
-    await stop.click();
+    // A phone has one button for play and stop.
+    await (width < 480 ? play : stop).click();
     assert.equal(await play.getAttribute("aria-pressed"), "false");
     await page.waitForTimeout(mode === "normal" ? 610 : 10);
     assert.match(await play.locator(".needle-arm").evaluate(el => el.style.transform), /-19deg/);

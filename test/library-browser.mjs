@@ -90,10 +90,10 @@ test("songs survive reload, quota, corrupt imports and transfer with local sampl
   await page.locator(".toast").waitFor();
   assert.deepEqual(await sample(), imported);
   await page.evaluate(() => {
-    const put = Storage.prototype.setItem;
-    Storage.prototype.setItem = function(k, v) {
-      if (k === "openprod-songs-v1") throw new DOMException("Full", "QuotaExceededError");
-      put.call(this, k, v);
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function(...a) {
+      if (this.name === "songs") throw new DOMException("Full", "QuotaExceededError");
+      return put.apply(this, a);
     };
   });
   await click("Save");

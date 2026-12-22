@@ -2,7 +2,7 @@ import { app } from "./app.ts";
 import { button, h, icon, pickFile, toast } from "./dom.ts";
 import { addTrack } from "./session.ts";
 import { Synth } from "../core/instruments.ts";
-import { FX_DEFAULTS, FX_LABEL } from "../core/fx.ts";
+import { FX_DEFAULTS, FX_LABEL, FX_OWN } from "../core/fx-spec.ts";
 import { defaultSynth, uid, type FxType, type Track, type Zone } from "../core/project.ts";
 import { SYNTH_PRESETS } from "../sounds/presets.ts";
 import { KITS, PACKS, factoryHits, factoryInsts, lighten, loadSample, parseSfz, resolveKit, samplerFor, vcslHits, vcslInsts, type LibHit, type LibInst } from "../sounds/library.ts";
@@ -240,28 +240,33 @@ const saveUserSamples = () => localStorage.setItem(USER_KEY, JSON.stringify(user
 
 // ---------- rows per section ----------
 
-function rows(): Row[] {
-  switch (browser.section) {
+// Everything in the library that is ready to load, for the command search.
+export function allSounds() {
+  return (["instruments", "sounds", "drums"] as const).flatMap((s) => rows(s).filter((r) => !r.badge).map((r) => ({ ...r, section: s })));
+}
+
+function rows(section: Section = browser.section): Row[] {
+  switch (section) {
     case "sounds":
       return SYNTH_PRESETS.map((pr) => ({ key: `p/${pr.name}`, name: pr.name, group: pr.cat, preview: () => previewPreset(pr.p), load: (n) => loadPreset(pr.name, pr.p, n) }));
     case "drums":
-      return KITS.map((k) => ({ key: `k/${k.id}`, name: k.name, group: k.pack === "vcsl" ? "Recorded (VCSL)" : "OpenProd Factory", badge: k.pack === "vcsl" ? "download" : undefined,
+      return KITS.map((k) => ({ key: `k/${k.id}`, name: k.name, group: k.pack === "vcsl" ? "Recorded (VCSL)" : "Built in", badge: k.pack === "vcsl" ? "download" : undefined,
         preview: () => { const s = k.pads.bd; if (s && s.startsWith("factory:")) previewBuffer(s); }, load: (n) => loadKit(k.id, n) }));
     case "instruments": {
       loadVcsl();
       const v = browser.vInsts ?? [];
-      return [...factoryInsts, ...v].map((i) => ({ key: i.id, name: i.name, group: `${i.pack === "vcsl" ? "VCSL" : "Factory"}: ${i.cat}`, badge: i.approxMB ? `${browser.lite ? Math.max(1, Math.round(i.approxMB / Math.max(1, i.layers))) : i.approxMB} MB` : undefined,
+      return [...factoryInsts, ...v].map((i) => ({ key: i.id, name: i.name, group: i.pack === "vcsl" ? `VCSL: ${i.cat}` : i.cat, badge: i.approxMB ? `${browser.lite ? Math.max(1, Math.round(i.approxMB / Math.max(1, i.layers))) : i.approxMB} MB` : undefined,
         preview: () => previewInst(i), load: (n) => loadInst(i, n) }));
     }
     case "samples": {
       readGenerated();
       loadVcsl();
       const v = browser.vHits ?? [];
-      return [...(generated ?? []), ...userSamples, ...factoryHits, ...v].map((s) => ({ key: s.id, name: s.pack === "vcsl" ? s.name.replace(/^[^:]*: /, "") : s.name, group: s.pack === "vcsl" ? `VCSL: ${s.name.split(":")[0]}` : s.pack === "user" ? s.cat : `Factory: ${s.cat}`,
+      return [...(generated ?? []), ...userSamples, ...factoryHits, ...v].map((s) => ({ key: s.id, name: s.pack === "vcsl" ? s.name.replace(/^[^:]*: /, "") : s.name, group: s.pack === "vcsl" ? `VCSL: ${s.name.split(":")[0]}` : s.pack === "user" ? s.cat : s.cat,
         preview: () => previewBuffer(s.sample), load: (n) => loadHit(s, n) }));
     }
     case "effects":
-      return (Object.keys(FX_LABEL) as FxType[]).map((f) => ({ key: `fx/${f}`, name: FX_LABEL[f], group: "Built in", load: () => addFx(f) }));
+      return FX_OWN.map((f) => ({ key: `fx/${f}`, name: FX_LABEL[f], group: "Built in", load: () => addFx(f) }));
     default:
       return [];
   }

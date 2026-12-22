@@ -1,4 +1,9 @@
-import { groupIds, type GroupId } from "../core/project.ts";
+import { groupIds, uid, type FxType, type GroupId, type Track } from "../core/project.ts";
+import { FX_ABOUT, FX_DEFAULTS, FX_LABEL } from "../core/fx-spec.ts";
+import { RETURN_A, RETURN_B } from "../core/engine.ts";
+import { popMenu, ask } from "./menu.ts";
+import { trackItems } from "./arrange.ts";
+import { layout } from "./layout.ts";
 import { app } from "./app.ts";
 import { button, select, fader, h, knob, peakDb } from "./dom.ts";
 import { tc, safeHue } from "./theme.ts";
@@ -44,6 +49,28 @@ export function meter(get: () => number[], cls = ""): HTMLCanvasElement {
   return c;
 }
 
+// The effects on a track, in order. Click one to open it, or its dot to switch it off and on.
+function inserts(t: Track) {
+  return h("div", { class: "inserts" }, ...t.fx.map((f) => h("div", { class: `insert ${f.on ? "" : "off"}` },
+      h("button", { class: "ins-dot", title: `${f.on ? "Bypass" : "Enable"} ${FX_LABEL[f.type]}`, "aria-label": `${f.on ? "Bypass" : "Enable"} ${FX_LABEL[f.type]}`, onclick: () => { app.checkpoint(); f.on = !f.on; app.changed({ rebuild: t }); } }),
+      h("button", { class: "ins-name", title: `Open ${FX_LABEL[f.type]} on ${t.name}`, onclick: () => openDevice(t) }, FX_LABEL[f.type]))),
+    h("button", { class: "insert add", title: `Add an effect to ${t.name}`, "aria-label": `Add an effect to ${t.name}`, onclick: (e: MouseEvent) => {
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      popMenu(r.left, r.bottom + 2, (Object.keys(FX_LABEL) as FxType[]).map((type) => ({ label: FX_LABEL[type], hint: FX_ABOUT[type], run: () => { app.checkpoint(); t.fx.push({ id: uid("f"), type, on: true, p: { ...FX_DEFAULTS[type] } }); app.changed({ rebuild: t }); } })));
+    } }, "+ Effect"));
+}
+function openDevice(t: Track) { app.selTrack = t.id; app.detail = "device"; layout.editor = true; if (app.view !== "session") app.view = "arrange"; app.render(); }
+
+function returnStrip(which: "a" | "b") {
+  const p = app.project, d = which === "a" ? RETURN_A : RETURN_B, now = { ...d, ...p.returns?.[which] };
+  const k = (key: string, label: string, min: number, max: number, fmt: (v: number) => string, curve?: "log") => knob({ label, size: "s", value: now[key], min, max, curve, def: d[key], fmt, onInput: (v) => {
+    p.returns = { a: { ...p.returns?.a }, b: { ...p.returns?.b } }; p.returns[which][key] = v; app.changed({ mix: true, render: false });
+  } });
+  return h("div", { class: "strip ret" }, h("div", { class: "sname" }, which === "a" ? "A Reverb" : "B Delay"), h("small", null, which === "a" ? "Fed by send A" : "Fed by send B"),
+    ...(which === "a" ? [k("size", "Size", 0.4, 8, (v) => `${v.toFixed(1)}s`, "log"), k("damp", "Tone", 1000, 16000, (v) => `${(v / 1000).toFixed(1)}k`, "log")]
+      : [k("time", "Time", 0.125, 2, (v) => v.toFixed(2)), k("feedback", "Repeats", 0, 0.9, (v) => `${Math.round(v * 100)}%`)]));
+}
+
 export function mixerView(): HTMLElement {
   const p = app.project, eng = app.engine;
   const lock = (el: HTMLSelectElement, label: string) => {
@@ -82,7 +109,8 @@ export function mixerView(): HTMLElement {
     const id = (k: string) => `[${t.name}].${k}`;
     const dbEl = h("div", { class: "db" }, dbFmt(t.vol));
     return h("div", { class: `strip ${t.id === app.selTrack ? "sel" : ""}`, style: `--hue:${safeHue(t.hue)}` },
-      h("div", { class: "sname", onclick: () => { app.selTrack = t.id; app.render(); } }, t.name),
+      h("div", { class: "sname", title: "Double-click to rename", onclick: () => { app.selTrack = t.id; app.render(); }, ondblclick: () => ask("Track name", t.name, (v) => { app.checkpoint(); t.name = v; app.changed(); }), oncontextmenu: (e: MouseEvent) => { e.preventDefault(); popMenu(e.clientX, e.clientY, trackItems(t)); } }, t.name),
+      inserts(t),
       lock(select<GroupId | "">(t.group ?? "", [["", "Master"], ...groupIds.map(id => [id, id] as [GroupId, string])], id => {
         if (eng.playing) return;
         app.checkpoint();
@@ -92,9 +120,9 @@ export function mixerView(): HTMLElement {
         } else delete t.group;
         app.changed({ rebuild: true });
       }, "bus-select"), t.name + " output"),
-      knob({ label: "Send A", size: "s", value: t.sendA, min: 0, max: 1, id: id("send_a"), fmt: (v) => `${Math.round(v * 100)}`, onInput: (v) => { t.sendA = v; app.changed({ mix: true, render: false }); } }),
+      h("div", { class: "strip-knobs" }, knob({ label: "Send A", size: "s", value: t.sendA, min: 0, max: 1, id: id("send_a"), fmt: (v) => `${Math.round(v * 100)}`, onInput: (v) => { t.sendA = v; app.changed({ mix: true, render: false }); } }),
       knob({ label: "Send B", size: "s", value: t.sendB, min: 0, max: 1, id: id("send_b"), fmt: (v) => `${Math.round(v * 100)}`, onInput: (v) => { t.sendB = v; app.changed({ mix: true, render: false }); } }),
-      knob({ label: "Pan", size: "s", value: t.pan, min: -1, max: 1, bipolar: true, def: 0, id: id("pan"), fmt: (v) => (Math.abs(v) < 0.02 ? "C" : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`), onInput: (v) => { t.pan = v; app.changed({ mix: true, render: false }); } }),
+      knob({ label: "Pan", size: "s", value: t.pan, min: -1, max: 1, bipolar: true, def: 0, id: id("pan"), fmt: (v) => (Math.abs(v) < 0.02 ? "C" : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`), onInput: (v) => { t.pan = v; app.changed({ mix: true, render: false }); } })),
       h("div", { class: "fader-row" },
         fader({ value: t.vol, min: -60, max: 6, def: 0, id: id("volume"), label: `${t.name} volume`, onInput: (v) => { t.vol = v; dbEl.textContent = dbFmt(v); app.changed({ mix: true, render: false }); } }),
         meter(() => [peakDb(ch.meter)])),
@@ -124,6 +152,5 @@ export function mixerView(): HTMLElement {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  const returns = h("div", { class: "strip ret" }, h("div", { class: "sname" }, "A Reverb"), h("p", { class: "muted xs" }, "Send A"), h("div", { class: "sname" }, "B Delay"), h("p", { class: "muted xs" }, "Send B, tempo synced"));
-  return h("div", { class: "mixer" }, h("div", { class: "strips" }, ...strips, ...buses, returns, master));
+  return h("div", { class: "mixer" }, h("div", { class: "strips" }, ...strips, ...buses, returnStrip("a"), returnStrip("b"), master));
 }

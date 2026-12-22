@@ -4,9 +4,11 @@ import { SONGS } from "../songs/index.ts";
 import { finishSong, startGuide } from "./guide.ts";
 import { app } from "./app.ts";
 import { button, download, h, icon, pickFile, select, setLearnHook, toast } from "./dom.ts";
-import { demoProject, defaultSynth, newClip, newTrack } from "../core/project.ts";
+import { clipOf, demoProject, defaultSynth, newClip, newTrack } from "../core/project.ts";
 import { encodeWav } from "../io/wav.ts";
 import { EXPORT_FORMATS, MIME, encodeAudio, extOf } from "../io/audio.ts";
+import { openHistory } from "./history.ts";
+import { audioIn, measureDelay, recPrefs, saveRecPrefs } from "./recording.ts";
 import { exportPref, setExportFormat } from "./master.ts";
 import { addBufferToLibrary } from "./dj.ts";
 import { zip } from "../io/zip.ts";
@@ -15,6 +17,8 @@ import { readSmf, writeSmf } from "../io/smf.ts";
 import { importMixxxMapping } from "../io/midi.ts";
 import { Controls } from "../core/controls.ts";
 import { Bridge } from "../io/bridge.ts";
+import { played } from "../core/midi-fx.ts";
+import { ceilBar } from "../core/time.ts";
 import { limit } from "../master/limiter.ts";
 
 export const bridge = new Bridge();
@@ -46,8 +50,10 @@ export async function openFile() {
       const smf = readSmf(buf);
       app.checkpoint();
       const p = app.project;
+      // An empty song takes over the tempo and the time signatures of the file.
+      if (!p.tracks.length) app.engine.retime(() => { p.bpm = smf.bpm; p.sig = smf.sig ?? [4, 4]; p.tempo = smf.tempo; p.sigs = smf.sigs; });
       for (const tr of smf.tracks) {
-        const len = Math.max(4, Math.ceil(Math.max(...tr.notes.map((n) => n.t + n.d)) / 4) * 4);
+        const len = ceilBar(p, Math.max(...tr.notes.map((n) => n.t + n.d)));
         const t = newTrack(tr.name, { type: "synth", params: defaultSynth() }, (p.tracks.length * 67) % 360, p.scenes.length);
         t.slots[0] = newClip(tr.name, len, t.hue, tr.notes);
         t.lane.push({ clip: t.slots[0].id, start: 0, len });
@@ -87,6 +93,7 @@ export function fileMenu(): HTMLElement {
       item(`Open "${song.name}"`, () => finishSong(song), "finished"),
     ]),
     item("Save", saveFile, "Ctrl+S"),
+    item("Earlier versions", openHistory, "go back"),
     item("Export project", exportProject, ".openprod with samples"),
     h("div", { class: "glabel" }, "Export"),
     h("label", { class: "mi fmt" }, h("span", null, "Audio format"), select(exportPref.format, EXPORT_FORMATS, (v) => setExportFormat(v), "xs")),
@@ -117,15 +124,13 @@ export function fileMenu(): HTMLElement {
     item("MIDI file", () => {
       const tracks = p.tracks.map((t) => {
         const notes = t.lane.flatMap((pl) => {
-          const c = t.slots.find((s) => s?.id === pl.clip);
+          const c = clipOf(t, pl.clip);
           if (!c) return [];
-          const out = [];
-          for (let o = 0; o < pl.len; o += c.len) for (const n of c.notes) if (o + n.t < pl.len) out.push({ ...n, t: pl.start + o + n.t });
-          return out;
+          return played(t.noteFx, p.key, c, pl).map((n) => ({ ...n, t: pl.start + n.t }));
         });
         return { name: t.name, notes };
       }).filter((t) => t.notes.length);
-      download(`${safe(p.name)}.mid`, writeSmf({ ppq: 480, bpm: p.bpm, tracks }), "audio/midi");
+      download(`${safe(p.name)}.mid`, writeSmf({ ppq: 480, bpm: p.bpm, sig: p.sig, tempo: p.tempo, sigs: p.sigs, tracks }), "audio/midi");
     }, "arrangement, one track each"),
   );
   const close = () => { menu.remove(); document.removeEventListener("pointerdown", outside, true); };
@@ -141,6 +146,7 @@ export function settingsPanel(onClose: () => void): HTMLElement {
     h("section", null, h("h3", null, "Audio"),
       h("p", { class: "muted sm" }, `Sample rate ${app.ctx.sampleRate} Hz, output latency ${Math.round(((app.ctx.outputLatency || 0) + app.ctx.baseLatency) * 1000)} ms.`),
       outputSelect()),
+    recordingSection(),
     h("section", null, h("h3", null, "MIDI"),
       !m.access ? button("Connect MIDI devices", async () => { await m.init(); if (m.error) toast(m.error, "error"); app.render(); }) : h("div", null,
         h("div", { class: "glabel" }, "Inputs"),
@@ -183,6 +189,23 @@ export function settingsPanel(onClose: () => void): HTMLElement {
   ));
   panel.addEventListener("pointerdown", (e) => { if (e.target === panel) onClose(); });
   return panel;
+}
+
+// Sound takes time to go out and come back. A take is moved back by that much so it lines up with the song.
+function recordingSection() {
+  const mic = audioIn(), reported = Math.round(mic.delay * 1000);
+  const line = recPrefs.measured !== null ? `Measured round trip: ${Math.round(recPrefs.measured * 1000)} ms. Takes are moved back by this much.`
+    : reported ? `The browser reports ${reported} ms. Measuring is more exact.` : "Takes are lined up with the delay the browser reports. Measuring is more exact.";
+  return h("section", null, h("h3", null, "Recording"), h("p", { class: "muted sm" }, line),
+    h("div", { class: "row gap" },
+      h("label", null, "Count-in ", select(String(recPrefs.count), [["0", "None"], ["1", "1 bar"], ["2", "2 bars"]], (v) => { recPrefs.count = Number(v); saveRecPrefs(); })),
+      recPrefs.measured === null ? h("label", null, "Fine tune (ms) ", h("input", { type: "number", class: "num-in", min: -200, max: 200, value: String(recPrefs.offset), onchange: (e: Event) => { recPrefs.offset = Math.min(200, Math.max(-200, Number((e.target as HTMLInputElement).value) || 0)); saveRecPrefs(); } })) : null,
+      button("Measure the delay", async () => {
+        toast("Playing five short clicks. Hold the microphone near the speaker.");
+        try { toast(`Measured ${Math.round((await measureDelay()) * 1000)} ms`); } catch (e) { toast(e instanceof Error ? e.message : String(e), "error"); }
+        app.render();
+      }, { class: "sm" }),
+      recPrefs.measured !== null ? button("Use the reported delay", () => { recPrefs.measured = null; saveRecPrefs(); app.render(); }, { class: "sm ghost" }) : null));
 }
 
 function outputSelect() {

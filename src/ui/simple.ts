@@ -7,7 +7,7 @@ import { wordmark } from "../brand.ts";
 import { needle } from "../record.ts";
 import { reducedMotion } from "../motion.ts";
 
-export type Route = "beat" | "guide" | "dj" | "sound" | "studio" | "resume";
+export type Route = "record" | "beat" | "guide" | "dj" | "sound" | "studio" | "resume";
 export const simple = { active: false, page: 0 };
 const modeKey = "openprod-mode";
 export const narrowBeat = matchMedia("(max-width: 1019px)");
@@ -25,6 +25,7 @@ export function chooseMode(on: boolean) {
 }
 
 const paths = {
+  record: ["Record a song", "Voice and instruments", "mic"],
   beat: ["Make a beat", "Drums and rhythm", "piano"],
   guide: ["Produce a track", "Melody and arrangement", "sequence"],
   sound: ["Engineer sounds", "Synths and textures", "soundwave"],
@@ -32,6 +33,7 @@ const paths = {
 } as const;
 
 export function choices(open: (route: Route, e: MouseEvent) => void) {
+  if (location.hash.startsWith("#join=")) return h("p", { class: "resume" }, "Someone invited you to work on a song together. Start the studio to join.");
   let saved;
   try { saved = lastSong()?.project; } catch {
     return h("p", { role: "alert" }, "Song storage could not be read. Export your work before leaving.");

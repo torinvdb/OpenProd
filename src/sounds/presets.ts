@@ -34,6 +34,29 @@ export const SYNTH_PRESETS: Preset[] = [
   { name: "Warm Strings", cat: "Pad", p: { wave1: "sawtooth", wave2: "sawtooth", mix: 0.5, detune: 8, unison: 5, spread: 24, a: 0.4, d: 0.5, s: 0.9, r: 1.2, cutoff: 3200, res: 1, fenv: 0 } },
   { name: "Glass Pad", cat: "Pad", p: { wave1: "triangle", wave2: "sine", octave2: 1, mix: 0.4, fm: 0.2, unison: 3, spread: 10, a: 1.2, s: 0.8, r: 2.5, cutoff: 6000, lfoRate: 0.2, lfoCutoff: 0.15 } },
   { name: "Dark Drone", cat: "Pad", p: { wave1: "sawtooth", wave2: "square", octave2: -1, mix: 0.5, unison: 4, spread: 25, a: 2, s: 1, r: 3, cutoff: 500, res: 4, lfoRate: 0.1, lfoCutoff: 0.4, noise: 0.05 } },
+  // 808 and hip hop
+  { name: "808 Sub", cat: "808", p: { wave1: "sine", wave2: "triangle", mix: 0.08, cutoff: 900, fenv: 0, a: 0.002, d: 1.6, s: 0.35, r: 0.4, mono: true, glide: 0.06, unison: 1 } },
+  { name: "808 Glide", cat: "808", p: { wave1: "sine", wave2: "sine", mix: 0.15, octave2: 1, cutoff: 1500, fenv: 0, a: 0.002, d: 2.2, s: 0.5, r: 0.35, mono: true, glide: 0.14, unison: 1 } },
+  { name: "808 Growl", cat: "808", p: { wave1: "sine", wave2: "square", mix: 0.22, cutoff: 700, res: 3, fenv: 1200, fd: 0.2, fs: 0.2, a: 0.002, d: 1.4, s: 0.45, r: 0.3, mono: true, glide: 0.08, sub: 0.3 } },
+  { name: "808 Punch", cat: "808", p: { wave1: "sine", wave2: "triangle", mix: 0.2, cutoff: 2500, fenv: 1800, fd: 0.04, fs: 0, a: 0.001, d: 0.45, s: 0.1, r: 0.15, mono: true, unison: 1 } },
+  // More bass
+  { name: "Moog-style Bass", cat: "Bass", p: { wave1: "sawtooth", wave2: "square", mix: 0.45, octave2: -1, cutoff: 420, res: 7, fenv: 1600, fd: 0.22, fs: 0.15, a: 0.003, d: 0.3, s: 0.8, r: 0.1, mono: true, glide: 0.03 } },
+  { name: "Deep House Bass", cat: "Bass", p: { wave1: "sine", wave2: "sawtooth", mix: 0.18, cutoff: 650, res: 2, fenv: 900, fd: 0.12, fs: 0.1, d: 0.25, s: 0.5, r: 0.12, mono: true, sub: 0.25 } },
+  { name: "Neuro Bass", cat: "Bass", p: { wave1: "sawtooth", wave2: "square", mix: 0.5, detune: 18, unison: 3, spread: 10, cutoff: 600, res: 9, fenv: 0, lfoRate: 4, lfoCutoff: 0.6, mono: true, sub: 0.35, fm: 0.2 } },
+  // More leads
+  { name: "Trance Lead", cat: "Lead", p: { wave1: "sawtooth", wave2: "sawtooth", mix: 0.5, unison: 5, spread: 22, detune: 7, cutoff: 7000, res: 1.5, fenv: 1500, fd: 0.2, a: 0.004, s: 0.85, r: 0.35, mono: false } },
+  { name: "Soft Flute", cat: "Lead", p: { wave1: "sine", wave2: "triangle", mix: 0.35, noise: 0.04, cutoff: 3500, fenv: 0, a: 0.06, s: 0.9, r: 0.2, lfoRate: 5, lfoPitch: 0.04, mono: true, glide: 0.05 } },
+  { name: "Brass Lead", cat: "Lead", p: { wave1: "sawtooth", wave2: "sawtooth", mix: 0.4, detune: 5, cutoff: 900, res: 1, fenv: 3200, fa: 0.06, fd: 0.35, fs: 0.4, a: 0.03, s: 0.85, r: 0.15 } },
+  // Chords
+  { name: "House Organ Chords", cat: "Chords", p: { wave1: "organ", wave2: "square", mix: 0.2, octave2: 1, cutoff: 3000, res: 2, fenv: 2500, fd: 0.15, fs: 0.1, a: 0.002, d: 0.35, s: 0.2, r: 0.12 } },
+  { name: "Lush Chords", cat: "Chords", p: { wave1: "sawtooth", wave2: "triangle", mix: 0.4, unison: 5, spread: 26, detune: 8, cutoff: 2400, res: 1, fenv: 900, fd: 0.6, fs: 0.6, a: 0.04, d: 0.8, s: 0.75, r: 0.9 } },
+  { name: "Future Bass Chords", cat: "Chords", p: { wave1: "sawtooth", wave2: "sawtooth", mix: 0.5, unison: 7, spread: 34, detune: 10, cutoff: 5000, res: 2, fenv: 0, a: 0.005, d: 0.4, s: 0.7, r: 0.25, lfoRate: 0.5, lfoCutoff: 0.2 } },
+  { name: "Neo Soul Keys", cat: "Chords", p: { wave1: "sine", wave2: "sine", octave2: 2, mix: 0.2, fm: 0.28, cutoff: 5000, fenv: 0, a: 0.003, d: 1.8, s: 0.2, r: 0.6, lfoRate: 4.5, lfoPitch: 0.012 } },
+  { name: "Lo-fi Chords", cat: "Chords", p: { wave1: "triangle", wave2: "sine", mix: 0.35, fm: 0.15, cutoff: 1800, res: 1, fenv: 0, a: 0.01, d: 1.2, s: 0.4, r: 0.5, lfoRate: 0.7, lfoPitch: 0.03, noise: 0.02 } },
+  { name: "Dub Chord", cat: "Chords", p: { wave1: "sawtooth", wave2: "square", mix: 0.35, detune: 6, cutoff: 700, res: 6, fenv: 2600, fd: 0.18, fs: 0, a: 0.002, d: 0.3, s: 0, r: 0.25 } },
+  // More pads and textures
+  { name: "Analog Strings", cat: "Pad", p: { wave1: "sawtooth", wave2: "pulse", mix: 0.45, detune: 12, unison: 4, spread: 30, a: 0.6, d: 0.5, s: 0.9, r: 1.5, cutoff: 2600, lfoRate: 0.25, lfoPitch: 0.01 } },
+  { name: "Ambient Wash", cat: "Pad", p: { wave1: "triangle", wave2: "sawtooth", mix: 0.25, unison: 6, spread: 40, a: 2.5, s: 1, r: 4, cutoff: 1400, res: 2, lfoRate: 0.07, lfoCutoff: 0.5, noise: 0.03 } },
   // FX and bells
   { name: "Bell", cat: "Bell & FX", p: { wave1: "sine", wave2: "sine", mix: 0.3, octave2: 2, fm: 0.6, cutoff: 12000, fenv: 0, a: 0.001, d: 1.2, s: 0, r: 1.5, unison: 1, mono: false } },
   { name: "Noise Sweep", cat: "Bell & FX", p: { wave1: "sine", mix: 0, noise: 1, cutoff: 300, res: 8, fenv: 9000, fa: 2, fd: 2, fs: 0, a: 0.5, s: 1, r: 1 } },

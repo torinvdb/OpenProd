@@ -2,16 +2,17 @@
 
 OpenProd is a free, open source music studio in your browser. Choose a starting point when you open the app. No account is required.
 
-![The opening record and four ways to start](media/intro.png)
+![The opening record and five ways to start](media/intro.png)
 
 ## Your first session
 
+- **Record a song** opens the timeline with an audio track. Check the level and press R. See [Recording](recording.md).
 - **Make a beat** starts a playing four-track loop. Tap a step to add a hit and tap again to remove it. Undo a change or switch to Studio to keep editing the same notes.
 - **Produce a track** starts the [guided build](example-songs.md). Hear Night Drive grow one layer at a time.
 - **Engineer sounds** opens [Sound Design](interface.md#sound-design). Audition a patch, adjust the filter and save the sound for another song.
 - **DJ** opens [two decks](dj.md). Import local tracks, check the grid, then cue a mix.
 
-Choose **Start the studio** for the full editor. The [interface guide](interface.md) covers the two toolbars, all seven workspaces and the [phone layout](media/phone.png).
+Choose **Start the studio** for the full editor. The [interface guide](interface.md) covers the screen, all seven views, workspaces and the [phone layout](media/phone.png).
 
 ## Generate a loop and reuse it
 
@@ -27,10 +28,11 @@ Use **Songs** to open, duplicate or rename a song. **Save** writes the latest ch
 
 | Area | What it covers | Page |
 | --- | --- | --- |
-| Write | Clips and scenes, piano roll, drum steps, on-screen and MIDI keyboards | [Session](session.md), [Playing and recording](keyboard.md) |
-| Arrange | Timeline, loops, automation lanes for filters, volume, sends and synth settings | [Arrangement](arrangement.md) |
+| Record | Voice and instruments, takes, stretch, fades and vocal tuning | [Recording](recording.md) |
+| Write | Clips and scenes, piano roll, drum steps, on-screen and MIDI keyboards | [Session](session.md), [Playing notes](keyboard.md) |
+| Arrange | Timeline, loops, split, markers, automation for levels, sends, synths and effects | [Arrangement](arrangement.md) |
 | Sound design | Synth, drum machine, sampler, CC0 sound library, SFZ import | [Instruments](instruments.md) |
-| Mix | Faders, subgroups, sends, inserts and the master bus | [Mixer](mixer.md) |
+| Mix | Faders, subgroups, 14 effects, a sidechain ducker, sends and the master bus | [Mixer](mixer.md) |
 | Live code | A pattern language in the spirit of TidalCycles | [Live coding](live-coding.md) |
 | Master | Loudness targets or match a reference track | [Mastering](mastering.md) |
 | Export | WAV, AIFF, FLAC, stems, MIDI, DAWproject | [Export](export.md) |

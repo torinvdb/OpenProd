@@ -1,4 +1,4 @@
-import type { Project } from "../core/project.ts";
+import { clipOf, type Project } from "../core/project.ts";
 import { keyFromChroma, keyName } from "../dj/analysis.ts";
 
 type RenderInfo = { bpm: number; firstBeat: number; key: string };
@@ -16,7 +16,7 @@ export function scoreInfo(p: Project, firstBeat: number): RenderInfo {
   for (const t of p.tracks) {
     if (t.mute || (solo && !t.solo) || t.instrument.type !== "synth") continue;
     for (const placement of t.lane) {
-      const c = t.slots.find(s => s?.id === placement.clip);
+      const c = clipOf(t, placement.clip);
       if (!c || c.len <= 0) continue;
       for (const n of c.notes) chroma[n.p % 12] += n.v * n.d * placement.len / c.len;
     }
