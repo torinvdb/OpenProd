@@ -2,6 +2,10 @@
 
 OpenProd is a free, open source music studio in your browser. Choose a starting point when you open the app. No account is required.
 
+[![OpenProd trailer: a tech house song written, recorded, arranged, mixed, mastered and played on the decks](media/openprod-trailer.webp)](media/openprod-trailer.mp4)
+
+Every screen in the [trailer](media/openprod-trailer.mp4) is the real app, and the song was made in it.
+
 ![The opening record and five ways to start](media/intro.png)
 
 ## Your first session

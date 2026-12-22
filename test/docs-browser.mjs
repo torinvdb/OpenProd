@@ -17,6 +17,11 @@ test("README and trailer handoff link to local source and graphics", () => {
   }
 });
 
+test("the trailer behind the README link is published", () => {
+  const link = readFileSync("README.md", "utf8").match(/https:\/\/torinvdb\.github\.io\/OpenProd\/(docs\/media\/[\w-]+\.mp4)/);
+  assert.ok(link && existsSync(resolve("dist", link[1])), link?.[1] ?? "no trailer link");
+});
+
 test("the published icon sheet uses the app paths in chooser order", () => {
   const sheet = readFileSync("docs/media/ui-icons.svg", "utf8");
   const paths = [...sheet.matchAll(/ d="([^"]+)"/g)].map(match => match[1]);
