@@ -26,7 +26,7 @@ npx openprod render my-track.openprod --master -14
 
 | Option | Meaning |
 | --- | --- |
-| `<what>` | An example song id (`night-drive`, `second-sun`) or a `.openprod` file |
+| `<what>` | An example song id (`night-drive`, `second-sun`, `low-water`) or a `.openprod` file |
 | `-o <file>` | Output file. Default: the name of the song or file |
 | `--format` | `wav16`, `wav24` (default), `aiff16`, `aiff24`, `flac16`, `flac24` |
 | `--master <lufs>` | Also master to this loudness, for example `-14` for streaming or `-9` for clubs |

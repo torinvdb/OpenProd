@@ -1,6 +1,6 @@
 // DAWproject (https://github.com/bitwig/dawproject, MIT) export and import.
 // Opens in Bitwig Studio, Studio One, Cubase, Cubasis, VST Live and n-Track, and in Reaper through converters.
-import { defaultSynth, newClip, newTrack, type Note, type Project } from "../core/project.ts";
+import { unroll, clipOf, defaultSynth, newClip, newTrack, type Note, type Project } from "../core/project.ts";
 import { dbToGain } from "../core/util.ts";
 import { NAME } from "../brand.ts";
 import { unzip, zip } from "./zip.ts";
@@ -39,11 +39,11 @@ export function exportDawproject(p: Project, stems: Stem[] = []): Uint8Array {
   });
   const lanes = p.tracks.map((t) => {
     const clips = t.lane.map((pl) => {
-      const c = t.slots.find((s) => s?.id === pl.clip);
+      const c = clipOf(t, pl.clip);
       if (!c) return "";
       // Unroll looped clips so every importer sees the same notes.
       const notes: Note[] = [];
-      for (let o = 0; o < pl.len; o += c.len) for (const n of c.notes) if (o + n.t < pl.len) notes.push({ ...n, t: o + n.t });
+      for (const n of unroll(c, pl)) notes.push(n);
       return `<Clip time="${pl.start}" duration="${pl.len}" playStart="0.0" name="${esc(c.name)}"><Notes id="${nid()}">${notesXml(notes)}</Notes></Clip>`;
     }).join("");
     const stem = stems.find((s) => s.trackId === t.id);

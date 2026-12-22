@@ -8,24 +8,33 @@ The arrangement is the timeline view of your song. Clips from the session are pl
 
 | Action | How |
 | --- | --- |
-| Place the selected clip | Double-click an empty spot on a lane. It snaps to the bar |
-| Move | Drag a block |
-| Resize | Drag its right edge. The clip loops to fill the block |
-| Delete | Alt-click or right-click a block |
-| Zoom | Ctrl + scroll (Cmd + scroll on a Mac) |
+| New clip, or place the selected one | Double-click an empty spot on a lane |
+| Move, also to another track | Drag a block |
+| Trim or repeat | Drag its left or right edge. Clips loop to fill the block |
+| Select several | Shift-click, or drag a box over an empty area |
+| Split | Ctrl+E at the playhead, or right-click a block and split there |
+| Duplicate | Ctrl+D repeats the selection after itself |
+| Copy and paste | Ctrl+C, then Ctrl+V at the playhead |
+| Fade audio | Drag the dots at the top corners of a block |
+| Delete | Delete, or Alt-click a block |
+| Zoom | Ctrl + scroll. **Fit** shows the whole song |
 | Lay out every scene | **Capture scenes** places each scene for 8 bars, in order |
 
-## Play the arrangement
+**Snap** sets the grid for moves and trims. Hold Shift while you drag to move freely. A block that lands on another one replaces what is under it.
 
-Press **Play arrangement**. The session grid stops driving playback until you press **Back to session**. Click the ruler to move the playhead. Drag across the ruler to set a loop; **Clear loop** removes it.
+## Play the timeline
+
+Press play in this view. If the clip grid was playing, a button offers to switch over. Click the ruler to move the playhead, drag across it to set a loop, and double-click it to add a marker with a name. Right-click a marker to rename or remove it.
+
+Drag a track's header to change the order. Right-click it to duplicate, delete or recolor the track.
 
 ## Automation
 
 Automation changes a setting over time: open a filter over 16 bars, fade a pad in, throw a vocal into the reverb on the last beat.
 
-1. Press **A** on a lane's header. An automation lane opens under it.
+1. Press **A** on a track's header, or Shift+A. An automation lane opens under it.
 2. Pick what to automate from the menu on the left.
-3. Click in the lane to add a point. Higher is more. Drag points to move them. Hold Shift while clicking for quarter-beat steps.
+3. Click in the lane to add a point. Higher is more. Drag points to move them. They follow **Snap**. Hold Shift to place them freely.
 4. Alt-click or right-click a point to delete it. **Clear** removes the whole lane.
 
 Values are drawn as straight lines between points. Before the first point and after the last one, the nearest point holds.
@@ -39,6 +48,7 @@ Values are drawn as straight lines between points. Before the first point and af
 | Pan | -1 (left) to 1 (right) | |
 | Reverb send | 0 to 1 | Send A |
 | Delay send | 0 to 1 | Send B |
+| Effects | The range of the knob | Most settings of the effects on the track, such as the mix of a reverb or the frequency of a filter |
 
 A lane header with automation shows a small accent line on its **A** button.
 

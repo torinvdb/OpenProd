@@ -3,6 +3,8 @@ export class Recorder {
   private node: AudioWorkletNode | null = null;
   private chunks: Float32Array[][] = [];
   started = 0;
+  at = 0; // audio clock time of the first recorded sample
+  onChunk: ((c: Float32Array[]) => void) | null = null;
   constructor(private ctx: AudioContext, private source: AudioNode) {}
 
   get recording() { return !!this.node; }
@@ -12,9 +14,14 @@ export class Recorder {
     await this.ctx.audioWorklet.addModule("./recorder-processor.js");
     this.chunks = [];
     this.node = new AudioWorkletNode(this.ctx, "recorder-processor", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: "explicit" });
-    this.node.port.onmessage = (e) => { if (Array.isArray(e.data)) this.chunks.push(e.data); };
+    this.node.port.onmessage = (e) => this.take(e.data);
     this.source.connect(this.node);
     this.started = this.ctx.currentTime;
+  }
+
+  private take(m: Float32Array[] | { frame: number }) {
+    if (Array.isArray(m)) { this.chunks.push(m); this.onChunk?.(m); }
+    else if (m.frame !== undefined) this.at = m.frame / this.ctx.sampleRate;
   }
 
   stop(): Promise<AudioBuffer | null> {
@@ -23,7 +30,7 @@ export class Recorder {
     this.node = null;
     return new Promise((res) => {
       node.port.onmessage = (e) => {
-        if (Array.isArray(e.data)) { this.chunks.push(e.data); return; }
+        if (e.data !== "done") { this.take(e.data); return; }
         this.source.disconnect(node);
         const n = this.chunks.reduce((a, c) => a + c[0].length, 0);
         if (!n) return res(null);

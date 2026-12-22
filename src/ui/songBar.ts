@@ -11,7 +11,7 @@ export function songBar() {
   return h("div", { class: "song-bar", role: "group", "aria-label": "Current song" },
     button("Songs", () => songs(), { title: "Song library" }),
     h("button", { class: "song-title", title: "Rename " + title, onclick: () => songs(true) }, title),
-    h("span", { class: "save-state", role: "status", title: app.status === "Save failed" ? saveError : app.status }, app.status),
+    h("span", { class: `save-state ${app.status === "Save failed" ? "bad" : ""}`, role: "status", title: app.status === "Save failed" ? saveError : app.status }, app.status),
     button("Save", () => app.save(true), { title: "Save on this device (Ctrl+S)" }));
 }
 

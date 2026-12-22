@@ -1,15 +1,18 @@
 # Example songs
 
-OpenProd ships with two complete tracks written as code. You can open them finished, or rebuild them one step at a time with a short note on each step. They are a fast way to learn the studio and a starting point for your own tracks.
+OpenProd ships with three complete tracks written as code. You can open them finished, or rebuild them one step at a time with a short note on each step. They are a fast way to learn the studio and a starting point for your own tracks.
 
 | Song | Style | Key, tempo | Length |
 | --- | --- | --- | --- |
 | Night Drive | Dark progressive tech house with a plucked call and response | F minor (4A), 128 BPM | 128 bars, 4:00 |
 | Second Sun | Bright progressive tech house with syncopated keys and a rising refrain | C minor (5A), 128 BPM | 128 bars, 4:00 |
+| Low Water | Acoustic folk: fingerpicked and strummed steel-string guitars, bass, foot stomp, room for a singer | D major (10B), 84 BPM | 34 bars, 1:39 |
 
-The two keys sit next to each other on the Camelot wheel. Both tracks start and finish with 32 bars of drums. For a manual blend, align bar 97 of Night Drive with bar 1 of Second Sun. Move the bass across after 16 bars. At 128 BPM the blend lasts 60 seconds. The exported audio includes another two seconds for effect tails.
+Night Drive and Second Sun are built for DJ sets. Their keys sit next to each other on the Camelot wheel. Both tracks start and finish with 32 bars of drums. For a manual blend, align bar 97 of Night Drive with bar 1 of Second Sun. Move the bass across after 16 bars. At 128 BPM the blend lasts 60 seconds. The exported audio includes another two seconds for effect tails.
 
 In each arrangement, start at bar 53 to hear four bars of the theme, an eight-bar breakdown and the return at bar 65. Night Drive answers the pluck an octave up. Second Sun uses a rising mallet fill to bring the melody back. The authored keys above are useful when the DJ analyzer guesses a different key.
+
+Low Water is a song to sing over. Each verse line gets two bars and starts on a downbeat: bars 5, 7, 9 and 11, then 21, 23, 25 and 27. The verse chords are D and A, Bm, D, G, Em, A, G, D. All three guitars use the Steel Acoustic Guitar from the factory sounds, with an Upright Bass and the Folk and Hands percussion.
 
 ## Guided build
 

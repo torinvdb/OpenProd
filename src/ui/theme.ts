@@ -27,7 +27,7 @@ export type Theme = {
 const base = { size: 12, radius: 3, density: 1, clipSat: 58, clipLight: 52, font: "system" as const, style: "solid" as Theme["style"], opacity: 0.62, glow: 0.6 };
 
 const OWN: Theme[] = [
-  { ...base, name: "Tempered Glass", style: "glass", radius: 6, clipSat: 62, clipLight: 56, colors: {
+  { ...base, name: "Tempered Glass", style: "glass", size: 13, radius: 8, clipSat: 70, clipLight: 62, opacity: 0.78, glow: 0.35, colors: {
     bg0: "#071015", bg1: "#14222b", bg2: "#1a2b36", bg3: "#243845", bg4: "#2f4655", line: "#03080b", line2: "#4a6577",
     text: "#eaf4f7", muted: "#a3bac5", dim: "#6c8794", accent: "#7ff5e0", accentText: "#03201a", warn: "#ffc46b", bad: "#ff6b6b",
     deckA: "#5cc8ff", deckB: "#ff6b9a", meterLo: "#5ef0b0", meterMid: "#f2dc6b", meterHi: "#ff6b6b", codeString: "#ffd9a0", codeNumber: "#a8dcff" } },
@@ -84,7 +84,7 @@ export const COLOR_GROUPS: [string, [keyof ThemeColors, string][]][] = [
 ];
 
 const FONTS: Record<Theme["font"], string> = {
-  system: `ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`,
+  system: `"Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`,
   rounded: `ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, sans-serif`,
   mono: `ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace`,
   condensed: `"Arial Narrow", "Roboto Condensed", "Helvetica Neue", system-ui, sans-serif`,

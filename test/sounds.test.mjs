@@ -35,11 +35,28 @@ test("plucked string is in tune", () => {
 
 test("factory instrument zones cover the keyboard without gaps", () => {
   for (const inst of factoryInsts) {
-    const zs = [...inst.zones].sort((a, b) => a.lo - b.lo);
-    assert.equal(zs[0].lo, 0);
-    assert.equal(zs[zs.length - 1].hi, 127);
-    for (let k = 1; k < zs.length; k++) assert.equal(zs[k].lo, zs[k - 1].hi + 1, inst.id);
+    // Each velocity layer covers the whole keyboard on its own.
+    for (const vlo of new Set(inst.zones.map((z) => z.vlo))) {
+      const zs = inst.zones.filter((z) => z.vlo === vlo).sort((a, b) => a.lo - b.lo);
+      assert.equal(zs[0].lo, 0);
+      assert.equal(zs[zs.length - 1].hi, 127);
+      for (let k = 1; k < zs.length; k++) assert.equal(zs[k].lo, zs[k - 1].hi + 1, inst.id);
+    }
   }
+});
+
+test("steel guitar velocity layers meet without a gap and stay in tune", () => {
+  const g = factoryInsts.find((i) => i.id === "factory/steel-guitar");
+  assert.equal(g.layers, 2);
+  for (const v of [0, 0.3, 0.5, 0.5000001, 0.7, 1]) assert.ok(g.zones.some((z) => z.lo <= 52 && z.hi >= 52 && v >= z.vlo && v <= z.vhi), `velocity ${v}`);
+  const sr = 44100, x = renderFactory("inst/steel-guitar/45/1", sr).ch[0].subarray(sr * 0.3, sr * 0.6);
+  let best = 0, lag = 0;
+  for (let l = Math.floor(sr / 130); l < sr / 90; l++) {
+    let s = 0;
+    for (let i = 0; i + l < x.length; i++) s += x[i] * x[i + l];
+    if (s > best) { best = s; lag = l; }
+  }
+  assert.ok(Math.abs(sr / lag - 110) < 1.5, `A2 measured ${sr / lag} Hz`);
 });
 
 test("kits only point at sounds that exist", () => {
@@ -75,4 +92,52 @@ test("imported themes keep only valid values", () => {
   assert.equal(t.colors.text, PRESETS[0].colors.text);
   assert.equal(t.size, 18);
   assert.equal(t.font, "system");
+});
+
+test("plucked and keyed factory instruments play in tune", () => {
+  const sr = 44100;
+  for (const id of ["nylon-guitar", "twelve-string", "banjo", "mandolin", "ukulele", "upright-bass", "acoustic-bass", "fiddle", "cello", "felt-piano", "808-bass", "super-saw"]) {
+    const inst = INSTS.find((i) => i.id === id);
+    const r = inst.roots[Math.floor(inst.roots.length / 2)], f = 440 * 2 ** ((r - 69) / 12);
+    const x = renderFactory(`inst/${id}/${r}`, sr).ch[0].subarray(sr * 0.35, sr * 0.75);
+    const ac = (l) => { let a = 0; for (let k = 0; k + l < x.length; k++) a += x[k] * x[k + l]; return a; };
+    let best = -Infinity, lag = 0;
+    for (let l = Math.floor((sr / f) * 0.92); l <= Math.ceil((sr / f) * 1.08); l++) { const a = ac(l); if (a > best) { best = a; lag = l; } }
+    const a0 = ac(lag - 1), a2 = ac(lag + 1), d = (a0 - a2) / (2 * (a0 - 2 * best + a2));
+    const cents = 1200 * Math.log2(sr / (lag + d) / f);
+    assert.ok(Math.abs(cents) < 8, `${id} is ${cents.toFixed(1)} cents off`);
+  }
+});
+
+test("the master chain hits its loudness target under the true-peak ceiling", async () => {
+  const { master } = await import("../src/master/match.ts");
+  const sr = 44100, n = sr * 8, l = new Float32Array(n), r = new Float32Array(n);
+  // A kick on every beat and a chord, quiet enough to need gain.
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, b = t % 0.5;
+    const kick = Math.sin(2 * Math.PI * (50 + 100 * Math.exp(-b / 0.02)) * b) * Math.exp(-b / 0.15);
+    const pad = 0.1 * (Math.sin(2 * Math.PI * 220 * t) + Math.sin(2 * Math.PI * 277 * t) + Math.sin(2 * Math.PI * 330 * t + 1));
+    l[i] = 0.2 * kick + pad; r[i] = 0.2 * kick + pad * 0.9;
+  }
+  for (const target of [-14, -9]) {
+    const { report } = master([l.slice(), r.slice()], sr, { targetLufs: target, ceiling: -1 });
+    assert.ok(Math.abs(report.after.lufs - target) < 0.5, `${target}: got ${report.after.lufs}`);
+    assert.ok(report.after.truePeak <= -0.95, `true peak ${report.after.truePeak}`);
+  }
+});
+
+test("crash cymbals have body and lose their top first, so they never sound like hiss", () => {
+  // Share of energy above and below 5 kHz, from a one-pole split.
+  const split = (x, sr, a, b) => {
+    const k = 1 - Math.exp((-2 * Math.PI * 5000) / sr);
+    let low = 0, lo = 0, hi = 0;
+    for (let i = Math.floor(a * sr); i < b * sr; i++) { low += k * (x[i] - low); lo += low * low; hi += (x[i] - low) ** 2; }
+    return hi / lo;
+  };
+  for (const id of ["ac-crash", "ac-crash-dark", "crash"]) {
+    const { ch: [x], sr } = renderFactory(id, 44100);
+    const early = split(x, sr, 0.05, 0.3), late = split(x, sr, 1.6, 2);
+    assert.ok(early < 2, `${id} starts with ${early.toFixed(2)} times more top than body`);
+    assert.ok(late < early * 0.6, `${id} keeps its top: ${early.toFixed(2)} then ${late.toFixed(2)}`);
+  }
 });

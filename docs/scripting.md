@@ -25,7 +25,8 @@ A.stop();
 | `tempo(bpm)` | Set the tempo |
 | `scene(n)` | Launch scene n (from 0) |
 | `arrangement(on)` | Play the arrangement (`true`) or the session (`false`) |
-| `automationTargets()` | What can be automated and the ranges |
+| `automationTargets(track?)` | What can be automated and the ranges. With a track name, the settings of its effects too |
+| `addAudio(blob, { track, beat, name })` | Put an audio file on the timeline. The track is made if it is missing |
 
 The project format is plain JSON: tracks with an instrument, effects, mixer values, clips (`slots`, one per scene), arrangement placements (`lane`, in beats) and automation (`auto`, a list of `{ target, points: [[beat, value], ...] }`). See `src/core/project.ts` for the exact types.
 

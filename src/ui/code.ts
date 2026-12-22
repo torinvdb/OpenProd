@@ -45,8 +45,15 @@ function highlight(src: string) {
 export function codeView(): HTMLElement {
   const codeTracks = app.project.tracks.filter((t) => t.code !== undefined);
   if (!codeTracks.length) {
-    return h("div", { class: "empty col" }, h("p", null, "Live coding plays patterns in time with the rest of the studio."),
-      button("Add a code track", () => { addTrack("code"); app.view = "code"; app.render(); }));
+    const start = (i?: number) => {
+      addTrack("code");
+      const t = app.track, ex = EXAMPLES[i ?? -1];
+      if (t && ex) { t.code = ex[1]; t.instrument = ex[2] === "drums" ? { type: "drums", params: defaultDrums() } : { type: "synth", params: defaultSynth() }; app.compile(t); app.changed({ rebuild: t }); }
+      app.view = "code"; app.render();
+    };
+    return h("div", { class: "code-start" }, h("h2", null, "Write music as text"), h("p", { class: "muted" }, "A pattern is one short line. It plays in time with the rest of the song and changes the moment you run it."),
+      h("div", { class: "code-cards" }, ...EXAMPLES.map(([name, src], i) => { const pre = h("pre", { class: "code-hl" }); pre.innerHTML = highlight(src); return h("button", { class: "code-card", onclick: () => start(i) }, h("strong", null, name), pre); })),
+      button("Add a code track", () => start(), { class: "primary" }));
   }
   const t = codeTracks.find((x) => x.id === app.selTrack) ?? codeTracks[0];
   app.selTrack = t.id;

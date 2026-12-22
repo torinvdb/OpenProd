@@ -1,9 +1,11 @@
 import { library } from "../dj/library.ts";
-import { uid, type Project } from "../core/project.ts";
+import { clipsOf, uid, type Project } from "../core/project.ts";
 import { parseProject } from "./songs.ts";
 
 function references(p: Project, map: (id: string) => string) {
-  for (const { instrument: i } of p.tracks) {
+  for (const t of p.tracks) {
+    const i = t.instrument;
+    for (const c of clipsOf(t)) if (c.audio) { c.audio.s = map(c.audio.s); for (const k of c.audio.takes ?? []) k.s = map(k.s); }
     if (i.type === "drums") for (const pad of i.params.pads) if (pad.sample) pad.sample = map(pad.sample);
     if (i.type === "sampler") {
       if (i.params.sample) i.params.sample = map(i.params.sample);

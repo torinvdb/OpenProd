@@ -1,4 +1,5 @@
 import { validRecipe } from "../songs/generate.ts";
+import { FX_DEFAULTS } from "../core/fx-spec.ts";
 import { maxRoutes, validRoute } from "../core/routing.ts";
 import { groupIds, uid, type Project } from "../core/project.ts";
 
@@ -58,7 +59,7 @@ export function parseProject(raw: string): Project {
   const ids = new Set<string>();
   for (const t of p.tracks) {
     if (!t.id || ids.has(t.id) || typeof t.name !== "string" || !Array.isArray(t.slots) || !Array.isArray(t.lane) ||
-        !Array.isArray(t.fx) || !t.instrument?.params || !["synth","drums","sampler","midi"].includes(t.instrument.type) ||
+        !Array.isArray(t.fx) || !t.instrument?.params || !["synth","drums","sampler","midi","audio"].includes(t.instrument.type) ||
         ![t.vol,t.pan,t.sendA,t.sendB].every(Number.isFinite)) bad();
     if (t.group !== undefined && (!groupIds.includes(t.group) || !p.groups?.[t.group])) bad();
     ids.add(t.id);
@@ -93,13 +94,19 @@ export function parseProject(raw: string): Project {
         i.params.harmonics.length > 8 || !i.params.harmonics.every(x => Number.isFinite(x) && x >= 0 && x <= 1))) bad();
     if (i.type === "sampler" && i.params.zones && !Array.isArray(i.params.zones)) bad();
     for (const a of t.auto ?? []) if (!Array.isArray(a.points) || a.points.some(pair => !pair.every(Number.isFinite))) bad();
-    for (const clip of t.slots) {
+    if (t.pool !== undefined && !Array.isArray(t.pool)) bad();
+    for (const clip of [...t.slots, ...(t.pool ?? [])]) {
       if (clip === null) continue;
+      if (clip.audio) {
+        const a = clip.audio;
+        if (typeof a.s !== "string" || ![a.off, a.gain, a.fadeIn, a.fadeOut, a.bpm ?? 1, a.semis ?? 0].every(Number.isFinite) ||
+            !["off", "stretch", "repitch"].includes(a.warp) || (a.takes !== undefined && !Array.isArray(a.takes))) bad();
+      }
       if (!clip.id || !Number.isFinite(clip.len) || clip.len <= 0 || !Array.isArray(clip.notes) ||
           clip.notes.some(n => ![n.t,n.p,n.v,n.d].every(Number.isFinite))) bad();
     }
-    for (const l of t.lane) if (![l.start,l.len].every(Number.isFinite)) bad();
-    for (const fx of t.fx) if (!fx.p || !Object.values(fx.p).every(Number.isFinite) || (fx.type === "reverb" && fx.p.size > 12) || !["eq","filter","comp","drive","delay","reverb","chorus","crusher"].includes(fx.type)) bad();
+    for (const l of t.lane) if (![l.start,l.len,l.off ?? 0].every(Number.isFinite)) bad();
+    for (const fx of t.fx) if (!fx.p || !Object.values(fx.p).every(Number.isFinite) || (fx.type === "reverb" && fx.p.size > 12) || !(fx.type in FX_DEFAULTS)) bad();
   }
   return p;
 }

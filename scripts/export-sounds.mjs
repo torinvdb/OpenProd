@@ -26,14 +26,18 @@ for (const inst of INSTS) {
   mkdirSync(join(dir, "samples"), { recursive: true });
   const roots = [...inst.roots].sort((a, b) => a - b);
   const regions = [];
+  const layers = inst.layers ?? 1;
   roots.forEach((root, k) => {
-    const r = renderFactory(`inst/${inst.id}/${root}`, sr);
-    const name = `${file(inst.name)}_${noteName(root).replace("#", "s")}.wav`;
-    writeFileSync(join(dir, "samples", name), encodeWav(r.ch, sr, 24));
     const lo = k === 0 ? 0 : Math.floor((roots[k - 1] + root) / 2) + 1;
     const hi = k === roots.length - 1 ? 127 : Math.floor((root + roots[k + 1]) / 2);
-    regions.push(`<region> sample=samples/${name} lokey=${lo} hikey=${hi} pitch_keycenter=${root}`);
-    n++;
+    for (let l = 0; l < layers; l++) {
+      const r = renderFactory(`inst/${inst.id}/${root}/${l}`, sr);
+      const name = `${file(inst.name)}_${noteName(root).replace("#", "s")}${layers > 1 ? `_v${l + 1}` : ""}.wav`;
+      writeFileSync(join(dir, "samples", name), encodeWav(r.ch, sr, 24));
+      const vel = layers > 1 ? ` lovel=${Math.floor((127 * l) / layers) + (l ? 1 : 0)} hivel=${Math.floor((127 * (l + 1)) / layers)}` : "";
+      regions.push(`<region> sample=samples/${name} lokey=${lo} hikey=${hi} pitch_keycenter=${root}${vel}`);
+      n++;
+    }
   });
   const sfz = `// ${inst.name}, OpenProd Factory. CC0 1.0: no rights reserved.\n<group> ampeg_release=${inst.cat === "Pads" ? 0.8 : 0.3}\n${regions.join("\n")}\n`;
   writeFileSync(join(dir, `${file(inst.name)}.sfz`), sfz);

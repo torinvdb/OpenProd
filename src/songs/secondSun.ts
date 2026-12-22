@@ -23,7 +23,7 @@ const bass = roots.flatMap((root, i) => {
 export const secondSun: Song = {
   id: "second-sun", name: "Second Sun",
   about: "Bright tech house in C minor. Skipping bass, warm keys and a rising three-note refrain.",
-  start: () => emptySong("Second Sun", 128, ["Sand", "Clap", "Bounce", "Keys", "Open", "Break", "Chorus", "Exit"]),
+  start: () => emptySong("Second Sun", 128, ["Sand", "Clap", "Bounce", "Keys", "Open", "Break", "Chorus", "Exit"], { root: 0, scale: "minor" }),
   steps: [
     {
       title: "Swing and snap", say: "The kick is steady. A light shaker and a late snap dance around it.",

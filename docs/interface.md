@@ -4,6 +4,8 @@
 
 ## First run
 
+**Record a song** adds an audio track and opens the timeline, ready for a voice or an instrument. See [Recording](recording.md).
+
 **Make a beat** starts a one-bar loop. Tap a sound to hear it, or tap a step to add or remove a hit. Use Undo to reverse an edit. On smaller screens, pick Beat 1 through Beat 4 to reach all 16 steps. With a keyboard, use the arrow keys to move between steps and Space to toggle the focused step.
 
 **Studio** opens the same project with all editing tools. **Simple** takes you back while the loop fits the four drum rows. More complex projects stay in Studio. A saved loop reopens in your last mode after you choose to continue, with playback stopped.
@@ -34,7 +36,7 @@ For a sampler, open **All controls** and choose **Add layer**. Set root pitch an
 
 In **Mixer**, use the output under a track name to route to Drums, Bass or Music. Stop playback to change routing or the group insert. Each group has a meter, fader, mute, solo and a choice of drive or EQ presets. Solo includes all selected tracks and group members. Mute takes priority. Sends follow group level before the insert. Existing return tails ring out. Solo a group for an isolated mix export through the master.
 
-Choose **Engineer sounds** on the first screen or **Sound Design** in Studio. **New synth** starts with a sine wave on a new track. **Audition** plays the MIDI note shown. Watch the waveform and peak level. Use **Additive harmonics** to set the first eight partials of oscillator one. Return to the waveform selector for a conventional oscillator. **All controls** reveals tuning, voices, glide, the filter envelope and modulation.
+Choose **Engineer sounds** on the first screen or **Sound Design** in Studio. **New synth** starts with a sine wave on a new track. **Audition** plays the MIDI note shown. Watch the waveform and peak level. The large curves show the filter and the envelopes, and follow the knobs under them. Use **Additive harmonics** to set the first eight partials of oscillator one. Return to the waveform selector for a conventional oscillator. **All controls** reveals tuning, voices, glide, the filter envelope and modulation.
 
 In **All controls**, choose **Two-frame wavetable** to edit eight harmonics per frame. **Morph to B** blends the two shapes. Use **Add route** to choose a source, destination and signed amount. Try a sine LFO at +30% on stereo pan, then audition with headphones. The sine and triangle LFOs share a rate. Velocity follows playing strength. Key position runs from two octaves below middle C to two above.
 
@@ -46,39 +48,52 @@ For a looping single sample, try **Loop smoothing** if the trim points click. St
 
 **Patch library** saves the instrument and its ordered effects locally. Choose a patch, stop playback, then select **Use on track** to replace the instrument and effects while keeping the notes. Undo reverses the replacement. Use **Songs > Export project** to carry the sounds used by the song.
 
-## Studio toolbars
+## The studio screen
 
-The first row keeps your project, workspaces, appearance and settings together. The second row holds playback and editing controls.
+![The timeline, sound browser and editor](media/arrange.png)
 
 | Part | Use |
 | --- | --- |
 | Record logo | Spins while anything plays |
-| Folder | Open, save, example songs, export (mixdown, stems, MIDI, DAWproject) |
-| Songs, title and Save | Open the library, rename the current song and check the save state |
-| Workspaces | Session, Arrange, Code, Mixer, DJ, Master, Sound Design (keys 1 to 7) |
-| Palette and gear | Appearance, audio settings and connections |
-| Tap, tempo, signature, metronome, swing | Tap three times to set the tempo, or type it, or scroll over it |
-| Position | Bar, beat and sixteenth |
-| Needle, stop, loop | Play (the needle follows playback), stop (press twice to return to the start), loop the arrangement |
-| Editing | Visualizer (V), keyboard, sound browser (B), undo and redo |
+| Folder | Open, save, example songs, export (mixdown, stems, MIDI, DAWproject), earlier versions |
+| Songs, title and Save | Open the library, rename the current song and store it |
+| Start, needle, stop, record | Go to the start, play, stop, and record on the selected track |
+| Position, tempo, key | Type a tempo or scroll over it. The key guides the note editor, chords and vocal tuning |
+| Loop, metronome, arrow | Loop, clicks, and tap tempo, swing and count-in |
+| Tools | The buttons you choose. Undo, redo, sounds, keyboard and visualizer at first |
+| Search | Every command, sound, effect, track and song (Ctrl+K) |
+| Layout, palette, gear | Workspaces and shortcuts, themes, audio and MIDI |
 
-Pressing Stop fades active drums and samples over 8 ms. Queued drum and sampler notes stay silent.
+The line at the bottom says what the pointer is over. Pressing Stop fades active drums and samples over 8 ms. Queued drum and sampler notes stay silent.
 
 ## Views
 
 | View | Key | For |
 | --- | --- | --- |
+| Arrange | 2 | The timeline: record, place and edit clips, automation |
 | Session | 1 | Clips and scenes in a grid, a mixer strip under each track |
-| Arrange | 2 | The timeline, loops and automation |
-| Code | 3 | Live coding tracks |
-| Mixer | 4 | All channels and the master bus |
-| DJ | 5 | Two decks, mixer, sampler and the library |
-| Master | 6 | Mastering and loudness |
 | Sound Design | 7 | Instruments, modulation, effects and saved patches |
+| Code | 3 | Live coding tracks |
+| Mixer | 4 | All channels, effects, sends and the master bus |
+| Master | 6 | Mastering and loudness |
+| DJ | 5 | Two decks, mixer, sampler and the library |
 
-## The bottom panel
+## The editor
 
-In Session and Arrange, the lower half shows the selected track. **Clip** is the note editor (piano roll or drum steps). The tab with the track's name shows its instrument and effects. Drag the line between the two halves to resize it.
+In Session and Arrange, the lower part shows the selected track. The tab with the track's name shows its instrument and effects. **Clip** is the note editor or, for recordings, the audio editor. Drag the line to resize it, move it to the right side with the button at its corner, or hide it with Ctrl+J.
+
+## Make it yours
+
+![Workspaces, views and panels](media/customize.png)
+
+Press the layout button or Ctrl+comma.
+
+- **Workspace.** Start from Producer, Songwriter, Beatmaker, Sound designer, Live and DJ, or Focus. Then choose which views show and in what order, where the views, editor and sound browser sit, and how tall tracks are. **Save as a workspace** keeps your version. **Export** and **Import** carry it, with its shortcuts and theme, to another device.
+- **Top bar.** Add any command as a button and drag to change the order.
+- **Shortcuts.** Click a key and press a new one. A key that is already used moves to the new command.
+- **Look.** Themes, or open every color, the font, the text size and the density.
+
+Nothing here changes your songs.
 
 ## Sound browser
 
@@ -94,6 +109,10 @@ Choose **Songs** to open a project on this device. Click its title to rename it.
 
 Use **Songs > Export project** for a portable `.openprod` file and **Import project** (Ctrl+O) to bring it into another browser. Exports include local sample data and the patch parameters used by tracks. Factory sounds use their identifiers and require a compatible OpenProd version. Older files without embedded samples need their original sample cache. Large files need enough memory to encode and decode their audio. The DJ collection, MIDI hardware and unused presets stay on the original device.
 
+
+### Earlier versions
+
+Open the folder menu and choose **Earlier versions**. OpenProd keeps copies of a song while you work, and every time you press Save. Open one to go back to it. Undo returns to where you were.
 
 ### Record motion
 

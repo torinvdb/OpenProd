@@ -6,7 +6,7 @@ OpenProd is one studio for the whole path from a sound to a finished, mastered t
 
 1. **One tool, not five.** Producing, sound design, live coding, DJing and mastering share one clock, one mixer and one project.
 2. **Runs anywhere.** No install, no plugin formats, no GPU. Native Web Audio nodes do the heavy lifting, so it runs on a mid-range phone.
-3. **Small and dependency free.** The entry script targets less than 150 KB gzipped. TypeScript and Vite build the studio with no runtime packages.
+3. **Small and dependency free.** The entry script is about 175 KB gzipped. TypeScript and Vite build the studio with no runtime packages.
 4. **Plays well with others.** Every common exchange format we can support from a browser: MIDI, clock, DAWproject, stems, DJ library XML, OSC.
 5. **Clear UI.** Dark, flat, one accent colour, real labels, keyboard and touch friendly.
 
@@ -39,6 +39,11 @@ UI (plain DOM, src/ui)  ->  Project (JSON)  ->  Engine (src/core/engine.ts)
 
 - **Clock.** One transport in beats. Session clips launch on the next bar. Live code patterns are queried per scheduler tick (one cycle is four beats). DJ decks can push their tempo and next downbeat into the transport ("Studio" button), and the transport can follow or send MIDI clock.
 - **Instruments.** Built from native nodes per voice (oscillators, biquads, gains), which browsers run in optimised C++ on the audio thread. No per-sample JavaScript except in the DJ deck worklet.
+- **Recording.** A worklet copies the input as raw samples. Each take is shifted by the reported or measured round trip, so it lines up with what the player heard.
+- **Audio clips.** `src/core/clip-audio.ts` describes a clip as an edit of a file that never changes: slice, stretch, transpose, tune, reverse, gain and fades. `clip.worker.ts` does the slow part once and the result is cached. Stretching is overlap-add with a search for the best match (WSOLA). Tuning finds the pitch with YIN and moves it with pitch-synchronous overlap-add, which keeps the character of the voice.
+- **Ducker and gate.** `public/fx-processor.js` follows the level of the source track. A guard stops two tracks from ducking each other in a circle.
+- **Commands.** `src/ui/actions.ts` lists every command once. The keyboard, the search and the top bar all read that list.
+- **Workspace.** `src/ui/layout.ts` holds the layout. It is stored on its own, apart from songs and themes.
 - **DJ decks.** An AudioWorklet per deck reads the decoded track with variable speed, loops sample-accurately, scratches from the jog, and does key lock with a two-tap granular pitch shifter. Analysis (tempo, grid, key, waveform) runs in a Web Worker.
 - **Mastering.** Runs offline in a Web Worker: mid/side split, average spectra of the loudest half of 3 second pieces, a smoothed 1/6 octave correction curve, a linear-phase FIR, level match, then a look-ahead limiter iterated until loudness and true peak are on target.
 - **Project.** Plain JSON, saved to local storage continuously and to `.openprod` files on demand. Samples and DJ audio live in IndexedDB.
@@ -55,8 +60,11 @@ UI (plain DOM, src/ui)  ->  Project (JSON)  ->  Engine (src/core/engine.ts)
 
 ## What is deliberately simple
 
-- Audio tracks (recording and warping audio clips) are not in yet. Samples play through the drum machine and sampler.
-- Automation covers volume, a channel filter, pan, sends, and synth cutoff and resonance. Effect parameters are not automatable yet.
+- Audio clips have one tempo. There are no warp markers inside a clip.
+- A take is chosen for a whole block. Split the block to combine takes.
+- Vocal tuning follows the key. Single notes cannot be drawn by hand yet.
+- One time signature (4/4) and one tempo per song.
+- Songs live in local storage, which browsers limit to about 5 MB. Audio is kept apart in IndexedDB and does not count toward it.
 - Key lock uses a simple granular shifter. It is fine for moderate tempo changes and gets grainy past about 10 percent.
 - Key detection uses a chroma profile match. It gets clear tonal music right but can land on the relative major or the fifth when a tuned kick, acid resonance or noise sweeps dominate (the original 0.3 Night Drive render read as 7B instead of 4A).
 - No plugin hosting yet. WebCLAP and WAM 2 are the candidates.
@@ -64,8 +72,8 @@ UI (plain DOM, src/ui)  ->  Project (JSON)  ->  Engine (src/core/engine.ts)
 
 ## Roadmap
 
-1. Audio tracks with recording, warp markers and clip gain.
-2. Automation for every effect parameter, and modulators (LFO and envelope followers routable to any knob).
+1. Tempo changes and other time signatures.
+2. Warp markers, note-by-note tuning, and modulators (LFO and envelope followers routable to any knob).
 3. Wavetable and FM operators in the synth; per-voice modulation matrix.
 4. Better key lock (phase vocoder), four decks.
 5. WebCLAP and WAM 2 plugin hosting.

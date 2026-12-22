@@ -1,4 +1,5 @@
-import { defaultDrums, defaultSynth, newClip, newTrack, uid, type AutoLane, type AutoTarget, type DrumPad, type Note, type Project, type SynthParams, type Track } from "../core/project.ts";
+import { defaultDrums, defaultSynth, newClip, newTrack, uid, type AutoLane, type AutoTarget, type DrumPad, type Note, type Project, type SamplerParams, type SynthParams, type Track } from "../core/project.ts";
+import { factoryInsts } from "../sounds/library.ts";
 import type { View } from "../ui/app.ts";
 
 // Helpers for writing songs as code, one step at a time. The guided build in the app
@@ -18,9 +19,9 @@ export type Song = { id: string; name: string; about: string; steps: Step[]; sta
 
 export const bar = (n: number) => (n - 1) * 4; // bar number (from 1) to beats
 
-export function emptySong(name: string, bpm: number, scenes: string[]): Project {
+export function emptySong(name: string, bpm: number, scenes: string[], key?: Project["key"]): Project {
   return {
-    version: 1, name, bpm, swing: 0, sig: [4, 4], scenes, tracks: [],
+    version: 1, name, bpm, ...(key ? { key } : {}), swing: 0, sig: [4, 4], scenes, tracks: [],
     master: { vol: 0, glue: 0, ceiling: -1, eqLow: 0, eqHigh: 0 }, arrangeLen: 112,
   };
 }
@@ -33,6 +34,16 @@ export const T = (p: Project, name: string) => {
 
 export function synthTrack(p: Project, name: string, hue: number, params: Partial<SynthParams>, vol = -8): Track {
   const t = newTrack(name, { type: "synth", params: { ...defaultSynth(), ...params } }, hue, p.scenes.length);
+  t.vol = vol;
+  p.tracks.push(t);
+  return t;
+}
+
+// Sampler track playing a factory instrument, such as "steel-guitar".
+export function samplerTrack(p: Project, name: string, hue: number, inst: string, params: Partial<SamplerParams> = {}, vol = -8): Track {
+  const lib = factoryInsts.find((i) => i.id === `factory/${inst}`);
+  if (!lib) throw new Error(`no factory instrument ${inst}`);
+  const t = newTrack(name, { type: "sampler", params: { root: 60, a: 0.002, r: 0.3, gain: 0.85, loop: false, zones: lib.zones, name: lib.name, ...params } }, hue, p.scenes.length);
   t.vol = vol;
   p.tracks.push(t);
   return t;
@@ -83,6 +94,13 @@ export function line(tokens: string, vel = 0.8, gate = 0.9): Note[] {
 
 export function chord(t: number, d: number, pitches: number[], v = 0.6): Note[] {
   return pitches.map((p) => ({ t, d, p, v }));
+}
+
+// A strummed chord: strings sound one after another, low to high on a downstroke ("down"),
+// high to low on an upstroke ("up"). `gap` is the time between strings in beats.
+export function strum(t: number, d: number, pitches: number[], dir: "down" | "up" = "down", v = 0.7, gap = 0.02): Note[] {
+  const order = dir === "down" ? pitches : [...pitches].reverse();
+  return order.map((p, i) => ({ t: t + i * gap, d: Math.max(0.05, d - i * gap), p, v: Math.max(0.05, Math.min(1, v * (dir === "down" ? 1 - i * 0.03 : 1 - i * 0.06))) }));
 }
 
 export function repeat(notes: Note[], len: number, times: number): Note[] {

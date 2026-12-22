@@ -26,9 +26,39 @@ function append(el: Node, children: Child[]) {
 
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
 
-export type IconName = "play" | "stop" | "rec" | "loop" | "metro" | "plus" | "x" | "gear" | "up" | "down" | "right" | "power" | "save" | "folder" | "sync" | "headphones" | "side" | "palette" | "sliders" | "undo" | "redo" | "midi" | "piano" | "wave" | "sequence" | "soundwave" | "synth" | "harp" | "drums" | "sample" | "eq" | "comp" | "drive" | "filter" | "delay" | "reverb" | "chorus" | "crusher";
+export type IconName = "play" | "stop" | "rec" | "loop" | "metro" | "plus" | "x" | "gear" | "up" | "down" | "right" | "power" | "save" | "folder" | "sync" | "headphones" | "side" | "palette" | "sliders" | "undo" | "redo" | "midi" | "piano" | "wave" | "sequence" | "soundwave" | "synth" | "harp" | "drums" | "sample" | "eq" | "comp" | "drive" | "filter" | "delay" | "reverb" | "chorus" | "crusher" | "mic" | "search" | "grid" | "arrange" | "mixer" | "code" | "disc" | "master" | "cut" | "copy" | "magnet" | "pointer" | "pencil" | "more" | "start" | "layout" | "export" | "duck" | "gate" | "limiter" | "phaser" | "tremolo" | "width" | "note" | "flag" | "clock" | "tuner" | "keyboard" | "trash" | "link";
 export function iconPath(name: IconName) {
   const paths: Record<IconName, string> = {
+    mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8",
+    search: "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5 21 21",
+    grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+    arrange: "M3 6h9M15 6h6M3 12h4M10 12h11M3 18h12M18 18h3",
+    mixer: "M5 4v7M5 15v5M12 4v3M12 11v9M19 4v9M19 17v3M3 13h4M10 9h4M17 15h4",
+    code: "M8 6l-6 6 6 6M16 6l6 6-6 6M13.5 4l-3 16",
+    disc: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM12 5.5a6.5 6.5 0 0 1 6.5 6.5",
+    master: "M4 18a8.5 8.5 0 1 1 16 0M12 15l4-6M4 18h2M18 18h2M12 15h.01",
+    cut: "M6 4a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM6 15a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM8 8l12 10M8 16 20 6",
+    copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+    magnet: "M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0zM5 8h4M15 8h4",
+    pointer: "M5 3l14 8-6 2-3 6z",
+    pencil: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
+    more: "M5 12h.01M12 12h.01M19 12h.01",
+    start: "M6 5v14M19 5 9 12l10 7z",
+    layout: "M3 5h18v14H3zM3 10h18M9 10v9",
+    export: "M12 15V3M8 7l4-4 4 4M5 13v7h14v-7",
+    duck: "M3 7h4c3 0 3 10 6 10s3-6 8-6",
+    gate: "M3 18h5V7h8v11h5",
+    limiter: "M3 5h18M4 18l4-9h8l4 9",
+    phaser: "M2 12c3-9 5-9 7 0s4 9 6 0 4-9 7 0M2 18h20",
+    tremolo: "M3 12v0M6 8v8M9 4v16M12 9v6M15 5v14M18 9v6M21 11v2",
+    width: "M8 7l-5 5 5 5M16 7l5 5-5 5M3 12h18",
+    note: "M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z",
+    flag: "M5 21V4h12l-2 4 2 4H5",
+    clock: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 8v4l3 2",
+    tuner: "M12 3v18M4 8v8M8 6v12M16 6v12M20 8v8",
+    keyboard: "M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10",
+    trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+    link: "M9 15l6-6M8 11l-2 2a4 4 0 0 0 6 6l2-2M16 13l2-2a4 4 0 0 0-6-6l-2 2",
     play: "M7 5v14l12-7z", stop: "M6 6h12v12H6z", rec: "M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12z",
     loop: "M7 7h10l-2-2m2 2-2 2M17 17H7l2 2m-2-2 2-2", metro: "M9 4h6l3 16H6zM12 14l5-8",
     plus: "M12 5v14M5 12h14", x: "M6 6l12 12M18 6 6 18", gear: "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
@@ -78,6 +108,7 @@ export type KnobOpts = {
   label: string; value: number; min: number; max: number; curve?: "lin" | "log"; step?: number;
   def?: number; fmt?: (v: number) => string; onInput: (v: number) => void; id?: string; size?: "s" | "m";
   bipolar?: boolean;
+  sync?: (set: (v: number) => void) => void; // receives a way to move the knob without calling onInput
   learnOnly?: boolean; // the id is a base control; the widget only takes part in MIDI learn
 };
 
@@ -113,6 +144,8 @@ export function knob(o: KnobOpts): HTMLElement {
     arc.setAttribute("d", a >= start ? path(start, Math.max(a, start + 0.01)) : path(a, start));
     const v = fromNorm(norm, o);
     val.textContent = o.fmt ? o.fmt(v) : fmtNum(v);
+    val.classList.toggle("long", val.textContent.length > 4);
+    val.classList.toggle("mid", val.textContent.length === 4);
   };
   const set = (n: number) => {
     norm = Math.min(1, Math.max(0, n));
@@ -120,6 +153,7 @@ export function knob(o: KnobOpts): HTMLElement {
     o.onInput(fromNorm(norm, o));
   };
   draw();
+  o.sync?.((v) => { norm = Math.min(1, Math.max(0, toNorm(v, o))); draw(); });
   let startY = 0, startN = 0;
   el.addEventListener("pointerdown", (e) => {
     if (learnHook(o.id)) return;
@@ -157,8 +191,8 @@ function learnHook(id?: string) {
   return true;
 }
 
-export function button(label: string | Node, onClick: (e: MouseEvent) => void, opts: { class?: string; title?: string; id?: string; active?: boolean; hold?: (down: boolean) => void; learnOnly?: boolean } = {}) {
-  const b = h("button", { class: `btn ${opts.class ?? ""} ${opts.active ? "on" : ""}`, title: opts.title }, label);
+export function button(label: string | Node, onClick: (e: MouseEvent) => void, opts: { class?: string; title?: string; tip?: string; id?: string; active?: boolean; hold?: (down: boolean) => void; learnOnly?: boolean } = {}) {
+  const b = h("button", { class: `btn ${opts.class ?? ""} ${opts.active ? "on" : ""}`, title: opts.title, "data-tip": opts.tip }, label);
   if (opts.title && typeof label !== "string") b.setAttribute("aria-label", opts.title);
   if (opts.hold) {
     b.addEventListener("pointerdown", (e) => { if (learnHook(opts.id)) return; b.setPointerCapture(e.pointerId); opts.hold!(true); });

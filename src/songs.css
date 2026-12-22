@@ -1,4 +1,4 @@
-.song-bar, .song-line, .control-row { display:flex; align-items:center; gap:6px; }
+.song-bar, .song-line { display:flex; align-items:center; gap:6px; }
 .song-bar { min-width:0; flex:1; }
 .song-title, .song-list .btn { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; }
 .song-title { font-weight:600; background:transparent; color:var(--text); cursor:pointer; border:0; max-width:260px; }
@@ -14,30 +14,15 @@
 .song-list { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; max-height:40vh; overflow:auto; margin-bottom:20px; }
 .song-list .btn { display:block; }
 .song-list [aria-current] { color:var(--accent); }
-.control-row { width:100%; border-top:1px solid var(--line); padding-top:5px; gap:4px; }
-.control-row .transport { margin-right:auto; }
 .top .brandgroup { position:relative; }
 .top .brandgroup .menu { top:100%; max-height:70vh; overflow:auto; }
 .beat-page .song-bar { padding:8px 4%; border-bottom:1px solid var(--line); }
 .beat-page .song-title { background:transparent; border:0; display:block; padding:0 4px; }
 .beat-page .save-state { margin-left:auto; }
 .beat-page main { margin-top:clamp(14px,4vh,42px); }
-@media(max-width:1100px) {
-  .top .views { order:2; width:100%; }
-  .top .views .tab { flex:1; }
-  .control-row { order:3; }
-}
 @media(max-width:760px) {
-  .control-row { overflow-x:auto; }
-  .workspace-tools { padding-right:12px; }
-  .control-row > * { flex-shrink:0; }
-  .top .song-bar { order:1; flex-basis:100%; padding:0 4px; }
-  .top .song-title { flex:1; }
-  .top .top-right { margin-left:auto; }
   .song-bar button { min-height:44px; min-width:44px; }
   .beat-page .song-bar button { padding:0 10px; }
-  .top .views .tab { padding:0 6px; }
-  .top .song-title { max-width:none; }
 }
 
 .generator { width:min(600px,96vw); max-height:94dvh; overflow:auto; background:var(--bg1-s,var(--bg1)); }

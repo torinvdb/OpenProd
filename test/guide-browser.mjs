@@ -61,7 +61,8 @@ test("guided builds keep playing across steps and enter on the next phrase", asy
     assert.deepEqual(state.kicks, Array.from({ length: 35 }, (_, i) => i + 1));
     assert.equal(state.enter, 32);
     assert.ok(Math.abs(state.firstNote - (song === "Night Drive" ? 32 : 32.5)) < 1e-6);
-    await page.locator('[data-control="[Transport].stop"]').click();
+    // Play in the clip grid starts every layer again from its own first beat.
+    await page.evaluate(() => { openprodApi.view("session"); openprod.stop(); });
     await page.locator(".transport .play").click();
     await page.waitForFunction(() => live.engine.beat > 1 && live.engine.playing);
     assert.ok(await page.evaluate(() => openprod.project.tracks.every(t => {

@@ -2,12 +2,27 @@
 
 export type Note = { t: number; d: number; p: number; v: number };
 
+// Recorded or imported audio inside a clip. `off` and the fades are in seconds of the source,
+// `bpm` is the tempo the audio was played at. Takes are other passes over the same clip.
+export type Take = { s: string; off: number; name: string };
+export type ClipAudio = {
+  s: string; off: number; gain: number; // dB
+  fadeIn: number; fadeOut: number;
+  bpm?: number;
+  warp: "off" | "stretch" | "repitch"; // how the audio follows the project tempo
+  semis?: number; // transpose without changing speed
+  reverse?: boolean;
+  tune?: { amount: number; speed: number }; // pull a voice toward the key of the song
+  takes?: Take[];
+};
+
 export type Clip = {
   id: string;
   name: string;
   len: number; // beats
   notes: Note[];
   color: number; // hue
+  audio?: ClipAudio;
 };
 
 export type Route = {
@@ -37,20 +52,26 @@ export type DrumParams = { pads: DrumPad[]; kit?: string };
 export type Zone = { name?: string; gain?: number; start?: number; end?: number; loop?: boolean; seamMs?: number; s: string; root: number; lo: number; hi: number; vlo: number; vhi: number };
 export type SamplerParams = { layered?: boolean; seamMs?: number; start?: number; end?: number; sample?: string; root: number; a: number; r: number; gain: number; loop: boolean; zones?: Zone[]; name?: string; cutoff?: number };
 export type MidiOutParams = { port: string; channel: number };
+// An audio track plays clips with `audio`. `input` is a device id, empty for the default.
+export type AudioParams = { input: string; mono: boolean; monitor: boolean };
 
 export type Instrument =
   | { type: "synth"; params: SynthParams }
   | { type: "drums"; params: DrumParams }
   | { type: "sampler"; params: SamplerParams }
-  | { type: "midi"; params: MidiOutParams };
+  | { type: "midi"; params: MidiOutParams }
+  | { type: "audio"; params: AudioParams };
 
-export type FxType = "eq" | "filter" | "comp" | "drive" | "delay" | "reverb" | "chorus" | "crusher";
-export type Fx = { id: string; type: FxType; on: boolean; p: Record<string, number> };
+export type FxType = "eq" | "filter" | "comp" | "drive" | "delay" | "reverb" | "chorus" | "crusher" | "duck" | "gate" | "phaser" | "tremolo" | "width" | "limiter";
+// `key` is the track a ducker listens to.
+export type Fx = { id: string; type: FxType; on: boolean; p: Record<string, number>; key?: string };
 
-export type Placement = { clip: string; start: number; len: number };
+// `off` is how far into the clip the block starts, in beats.
+export type Placement = { clip: string; start: number; len: number; off?: number };
 
 // Automation: points are [beat, value] in arrangement time, drawn as straight lines between points.
-export type AutoTarget = "vol" | "filter" | "cutoff" | "res" | "pan" | "sendA" | "sendB";
+// `fx:<effect id>:<parameter>` drives an effect.
+export type AutoTarget = "vol" | "filter" | "cutoff" | "res" | "pan" | "sendA" | "sendB" | `fx:${string}:${string}`;
 export type AutoLane = { target: AutoTarget; points: [number, number][] };
 
 export type Track = {
@@ -67,6 +88,7 @@ export type Track = {
   sendA: number;
   sendB: number;
   slots: (Clip | null)[]; // one per scene
+  pool?: Clip[]; // clips that only live on the timeline
   lane: Placement[]; // arrangement
   code?: string; // live code track source
   auto?: AutoLane[];
@@ -87,6 +109,9 @@ export type Project = {
   tracks: Track[];
   master: { vol: number; glue: number; ceiling: number; eqLow: number; eqHigh: number };
   arrangeLen: number; // bars
+  key?: { root: number; scale: string }; // guides the piano roll and the chord tool
+  markers?: { beat: number; name: string }[];
+  returns?: { a: Record<string, number>; b: Record<string, number> }; // reverb and delay on the sends
 };
 
 let counter = 0;
@@ -102,6 +127,9 @@ export const defaultSynth = (): SynthParams => ({
   glide: 0, mono: false, gain: 0.7,
 });
 
+// Pads keep the short names that code patterns use. The screen shows the full word.
+const PAD_WORDS: Record<string, string> = { bd: "Kick", sd: "Snare", cp: "Clap", hh: "Hat", oh: "Open hat", lt: "Low tom", mt: "Mid tom", ht: "High tom", rim: "Rim", cb: "Cowbell", cr: "Crash", rd: "Ride", sh: "Shaker", tb: "Tamb", perc: "Perc", fx: "FX" };
+export const padName = (n: string) => PAD_WORDS[n] ?? n;
 export const DRUM_NAMES = ["bd", "sd", "cp", "hh", "oh", "lt", "mt", "ht", "rim", "cb", "cr", "rd", "sh", "tb", "perc", "fx"];
 export const defaultDrums = (): DrumParams => ({
   pads: DRUM_NAMES.map((name) => ({ name, tune: 0, decay: 1, level: 0.9 })),
@@ -117,15 +145,26 @@ export const newClip = (name: string, len: number, hue: number, notes: Note[] = 
 });
 
 export function findClip(p: Project, id: string): { track: Track; clip: Clip } | null {
-  for (const track of p.tracks) for (const c of track.slots) if (c && c.id === id) return { track, clip: c };
+  for (const track of p.tracks) { const clip = clipOf(track, id); if (clip) return { track, clip }; }
   return null;
+}
+
+export const clipOf = (t: Track, id: string): Clip | undefined => t.slots.find((c) => c?.id === id) ?? t.pool?.find((c) => c.id === id);
+export const clipsOf = (t: Track): Clip[] => [...t.slots.filter((c): c is Clip => !!c), ...(t.pool ?? [])];
+
+// The notes a block on the timeline plays, with loops written out. Times count from the start of the block.
+export function unroll(c: Clip, pl: Placement): Note[] {
+  const off = pl.off ?? 0, out: Note[] = [];
+  for (let o = Math.floor(off / c.len) * c.len - off; o < pl.len; o += c.len)
+    for (const n of c.notes) if (o + n.t >= -1e-9 && o + n.t < pl.len) out.push({ ...n, t: o + n.t });
+  return out;
 }
 
 // A small demo so a first visit plays something within one click.
 export function demoProject(): Project {
   const scenes = ["Intro", "Groove", "Drop", "Break"];
   const p: Project = {
-    version: 1, name: "First Session", bpm: 122, swing: 0, sig: [4, 4], scenes, tracks: [],
+    version: 1, name: "First Session", bpm: 122, key: { root: 9, scale: "minor" }, swing: 0, sig: [4, 4], scenes, tracks: [],
     master: { vol: 0, glue: 0.3, ceiling: -1, eqLow: 0, eqHigh: 0 }, arrangeLen: 32,
   };
   const drums = newTrack("Drums", { type: "drums", params: defaultDrums() }, 12, scenes.length);

@@ -1,16 +1,17 @@
 import { inheritRender, readRender, renders } from "../io/render-info.ts";
 import { app } from "./app.ts";
-import { button, download, h, knob, pickFile, select, toast } from "./dom.ts";
+import { button, download, h, icon, knob, pickFile, select, toast } from "./dom.ts";
 import { EXPORT_FORMATS, MIME, decodeFile, encodeAudio, extOf, type ExportFormat } from "../io/audio.ts";
 import { addBufferToLibrary } from "./dj.ts";
 import { needle } from "../record.ts";
+import { drawWave } from "./wave.ts";
 import type { MasterReport } from "../master/match.ts";
 
 const st = {
   mix: null as AudioBuffer | null, mixName: "",
   ref: null as AudioBuffer | null, refName: "",
   out: null as AudioBuffer | null, report: null as MasterReport | null,
-  target: -14, amount: 1, ceiling: -1, width: 1,
+  target: -14, amount: 1, ceiling: -1, width: 1, tone: 0.5, glue: 0.4, monoBass: 0,
   busy: false, playing: null as AudioBufferSourceNode | null, which: "out" as "mix" | "out",
 };
 
@@ -40,7 +41,7 @@ async function run() {
   const ref = st.ref ? await resample(st.ref, sr) : null;
   const w = new Worker(new URL("../master/master.worker.ts", import.meta.url), { type: "module" });
   const ch = chans(source), rch = ref ? chans(ref) : undefined;
-  w.postMessage({ ch, sr, opt: { reference: rch, targetLufs: st.target, amount: st.amount, ceiling: st.ceiling, width: st.width } }, [...ch, ...(rch ?? [])].map((c) => c.buffer));
+  w.postMessage({ ch, sr, opt: { reference: rch, targetLufs: st.target, amount: st.amount, ceiling: st.ceiling, width: st.width, tone: st.tone, glue: st.glue, monoBass: st.monoBass } }, [...ch, ...(rch ?? [])].map((c) => c.buffer));
   w.onmessage = (e) => {
     w.terminate();
     st.busy = false;
@@ -93,13 +94,18 @@ export function masterView(): HTMLElement {
         h("div", { class: "krow" },
           st.ref ? knob({ label: "Match", value: st.amount, min: 0, max: 1, fmt: (v) => `${Math.round(v * 100)}%`, onInput: (v) => { st.amount = v; } }) : null,
           knob({ label: "Ceiling dBTP", value: st.ceiling, min: -3, max: -0.1, fmt: (v) => v.toFixed(1), onInput: (v) => { st.ceiling = v; } }),
-          knob({ label: "Width", value: st.width, min: 0, max: 1.6, def: 1, fmt: (v) => `${Math.round(v * 100)}%`, onInput: (v) => { st.width = v; } })),
+          knob({ label: "Width", value: st.width, min: 0, max: 1.6, def: 1, fmt: (v) => `${Math.round(v * 100)}%`, onInput: (v) => { st.width = v; } }),
+          st.ref ? null : knob({ label: "Tone", value: st.tone, min: 0, max: 1, def: 0.5, fmt: (v) => `${Math.round(v * 100)}%`, onInput: (v) => { st.tone = v; } }),
+          knob({ label: "Glue", value: st.glue, min: 0, max: 1, def: 0.4, fmt: (v) => `${Math.round(v * 100)}%`, onInput: (v) => { st.glue = v; } }),
+          knob({ label: "Mono bass", value: st.monoBass, min: 0, max: 200, def: 0, fmt: (v) => (v < 20 ? "Off" : `${Math.round(v)} Hz`), onInput: (v) => { st.monoBass = v < 20 ? 0 : v; } })),
         button(st.busy ? "Mastering..." : "Master it", run, { class: `primary ${!st.mix || st.busy ? "disabled" : ""}` }))),
     r ? h("div", { class: "master-out" },
       h("div", { class: "stats" },
         stat("Before", `${lufs(r.before.lufs)} LUFS`, `peak ${r.before.truePeak.toFixed(1)} dBTP`),
         stat("After", `${lufs(r.after.lufs)} LUFS`, `peak ${r.after.truePeak.toFixed(1)} dBTP`),
+        r.limiter ? stat("Limiter", `${r.limiter.maxReductionDb.toFixed(1)} dB`, `glue ${(r.glueDb ?? 0).toFixed(1)} dB, limiter average ${r.limiter.avgReductionDb.toFixed(2)} dB`) : null,
         r.reference ? stat("Reference", `${lufs(r.reference.lufs)} LUFS`, "") : null),
+      st.mix && st.out ? waves(st.mix, st.out) : null,
       r.curve.length ? curveChart(r.curve) : null,
       h("div", { class: "row gap" },
         button(h("span", null, needle(!!st.playing && st.which === "mix"), "Original"), () => audition("mix"), { class: `sm ${st.playing && st.which === "mix" ? "on" : ""}` }),
@@ -109,15 +115,33 @@ export function masterView(): HTMLElement {
         select(exportPref.format, EXPORT_FORMATS, (v) => setExportFormat(v), "sm"),
         button("Export", () => { if (!st.out) return; const e = extOf(exportPref.format); download(`${(st.mixName || "master").replace(/\.[^.]+$/, "")}-master.${e}`, encodeAudio(chans(st.out), st.out.sampleRate, exportPref.format, st.out), MIME[e]); }, { class: "sm" }),
         button("Send to DJ library", async () => { if (!st.out) return; const t = await addBufferToLibrary(st.out, `${(st.mixName || "Master").replace(/\.[^.]+$/, "").replace(/ \(rendered\)$/, "")} (master)`, ""); if (t) toast(`Added to the DJ library: ${t.bpm.toFixed(1)} BPM, ${t.key} ${t.keyName}`); }, { class: "sm ghost", title: "Analyse it and add it to the DJ library" })),
-    ) : h("div", { class: "master-out empty" }, "Mastering runs in your browser. Nothing is uploaded."));
+    ) : h("div", { class: "master-out empty col" }, icon("master"), h("strong", null, st.mix ? "Ready. Press Master it" : "Choose your mix to begin"),
+      h("ol", { class: "steps-list" }, h("li", null, "Pick a mix: this project or an audio file."), h("li", null, "Set how loud it should be, or add a song to match."), h("li", null, "Press Master it, then compare before and after.")),
+      h("span", { class: "muted" }, "It all runs in this browser. Nothing is uploaded.")));
 }
 
 function stat(label: string, big: string, small: string) {
   return h("div", { class: "stat" }, h("div", { class: "glabel" }, label), h("div", { class: "big" }, big), h("div", { class: "muted sm" }, small));
 }
 
+// The whole song before and after, on the same scale.
+function waves(mix: AudioBuffer, out: AudioBuffer) {
+  const row = (label: string, b: AudioBuffer, cls: string) => {
+    const c = h("canvas", { class: `song-wave ${cls}`, role: "img", "aria-label": `${label} waveform` });
+    requestAnimationFrame(() => {
+      const w = c.clientWidth, hh = c.clientHeight, dpr = devicePixelRatio || 1, g = c.getContext("2d")!;
+      if (!w) return;
+      c.width = w * dpr; c.height = hh * dpr;
+      g.fillStyle = getComputedStyle(c).color;
+      drawWave(g, b, 0, b.duration, 0, 0, c.width, c.height);
+    });
+    return h("div", { class: "song-wave-row" }, h("span", { class: "glabel" }, label), c);
+  };
+  return h("div", { class: "song-waves" }, row("Before", mix, "was"), row("After", out, "now"));
+}
+
 function curveChart(curve: MasterReport["curve"]) {
-  const w = 600, hh = 140, ns = "http://www.w3.org/2000/svg";
+  const w = 700, hh = 170, ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", `0 0 ${w} ${hh}`);
   svg.setAttribute("class", "curve");

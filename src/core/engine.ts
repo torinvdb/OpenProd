@@ -1,7 +1,8 @@
 import { filterFreqs, laneOf, valueAt } from "./automation.ts";
-import { FX_DEFAULTS, createFx, type FxNode } from "./fx.ts";
+import { compDelay, FX_DEFAULTS, createFx, type FxNode } from "./fx.ts";
 import { Drums, HELD, Sampler, Synth, type Instrument as Inst, type Trigger } from "./instruments.ts";
-import { groupIds, type GroupId, type Clip, type Project, type Track } from "./project.ts";
+import { clipOf, groupIds, type ClipAudio, type GroupId, type Clip, type Project, type Track } from "./project.ts";
+import { fadeAt, readAt } from "./clip-audio.ts";
 import { dbToGain, parseNote } from "./util.ts";
 import type { Pattern, Value } from "../pattern/pattern.ts";
 
@@ -9,6 +10,7 @@ export type Channel = {
   track: Track;
   inst: Inst | null;
   input: GainNode;
+  wait: DelayNode; // holds this track back so it lines up with the ones whose effects add delay
   fx: FxNode[];
   lp: BiquadFilterNode;
   hp: BiquadFilterNode;
@@ -24,8 +26,15 @@ export type MidiNoteOut = (port: string, channel: number, pitch: number, vel: nu
 
 type SlotState = { playing: number | null; queued: number | null; enterAt?: number; startBeat: number };
 
+type Voice = { src: AudioBufferSourceNode; gain: GainNode; track: string; end: number };
+
 const LOOKAHEAD = 0.12; // seconds scheduled ahead
 const TICK_MS = 25;
+const EDGE = 0.004; // seconds of fade at every cut in recorded audio, so it never clicks
+
+// The shared reverb and delay that sends A and B feed.
+export const RETURN_A: Record<string, number> = { size: 3, mix: 1, damp: 7000 };
+export const RETURN_B: Record<string, number> = { time: 0.75, feedback: 0.4, mix: 1, pingpong: 1 };
 
 // The audio side of the studio: mixer graph, instruments, and the note scheduler.
 export class Engine {
@@ -81,6 +90,13 @@ export class Engine {
   clockOut: ((time: number) => void) | null = null;
   onNote: ((trackId: string, pitch: number, time: number, vel: number, dur: number) => void) | null = null;
   metronome = false;
+  // Hands over the buffer for an audio clip. Set by the app, which owns the samples.
+  clipBuffer: ((a: ClipAudio, p: Project) => { buffer: AudioBuffer; ready: boolean } | null) | null = null;
+  countIn = -Infinity; // the click sounds on its own before this beat
+  private trackDelay = 0;
+  private voices = new Set<Voice>();
+  private fresh = true; // the next span may start in the middle of an audio clip
+  private links: [AudioNode, AudioNode][] = [];
   private timer: Worker | null = null;
   private clockScheduled = 0;
   private anchored = new Set<string>();
@@ -105,7 +121,7 @@ export class Engine {
 
     const mkReturn = (type: "reverb" | "delay") => {
       const inp = ctx.createGain();
-      const fx = createFx(ctx, { id: type, type, on: true, p: type === "reverb" ? { size: 3, mix: 1, damp: 7000 } : { time: 0.75, feedback: 0.4, mix: 1, pingpong: 1 } }, 120);
+      const fx = createFx(ctx, { id: type, type, on: true, p: type === "reverb" ? RETURN_A : RETURN_B }, 120);
       inp.connect(fx.input);
       fx.output.connect(input);
       return { input: inp, fx };
@@ -131,7 +147,36 @@ export class Engine {
     this.channels.clear();
     this.buildGroups();
     for (const t of project.tracks) this.channels.set(t.id, this.buildChannel(t));
+    this.linkKeys();
+    this.lineUp();
     this.applyMix(true);
+    this.resync();
+  }
+
+  // Compressors and limiters make their track late. Every other track waits for the latest one.
+  private lineUp() {
+    const late = (ch: Channel) => ch.fx.reduce((sum, f) => sum + (f.late ?? 0), 0);
+    this.trackDelay = Math.max(0, ...[...this.channels.values()].map(late));
+    for (const ch of this.channels.values()) ch.wait.delayTime.value = this.trackDelay - late(ch);
+  }
+
+  // Seconds from the time a note is scheduled to the time it leaves the master.
+  get delay() { return this.trackDelay + 2 * compDelay(this.ctx); } // the glue compressor and the limiter
+
+  // Feeds each ducker from the track it listens to, before that track's fader, so a muted kick still ducks.
+  private linkKeys() {
+    for (const [a, b] of this.links) try { a.disconnect(b); } catch { /* already gone */ }
+    this.links = [];
+    const feeds = new Map<string, string[]>(); // listener -> sources
+    const reaches = (from: string, to: string): boolean => from === to || (feeds.get(from) ?? []).some((s) => reaches(s, to));
+    for (const ch of this.channels.values()) for (const f of ch.track.fx) {
+      const src = f.key && this.channels.get(f.key), node = ch.fx.find((n) => n.id === f.id);
+      // Two tracks that duck each other would be a feedback loop, which Web Audio silences.
+      if (!src || !node?.key || reaches(f.key!, ch.track.id)) continue;
+      src.auto.connect(node.key);
+      this.links.push([src.auto, node.key]);
+      feeds.set(ch.track.id, [...(feeds.get(ch.track.id) ?? []), f.key!]);
+    }
   }
 
   // A guide step appends channels. Existing voices and return effects keep ringing.
@@ -149,6 +194,7 @@ export class Engine {
       this.launch(track.id, scene);
       if (this.playing) this.slot(track.id).enterAt = at;
     }
+    this.lineUp();
     this.applyMix();
   }
 
@@ -166,7 +212,9 @@ export class Engine {
     lp.Q.value = hp.Q.value = 1.2;
     lp.frequency.value = 22000; hp.frequency.value = 10;
     const fx = track.fx.filter((f) => f.on).map((f) => createFx(ctx, f, this.project.bpm));
-    let node: AudioNode = input;
+    const wait = ctx.createDelay(0.2);
+    input.connect(wait);
+    let node: AudioNode = wait;
     for (const f of fx) { node.connect(f.input); node = f.output; }
     node.connect(lp).connect(hp).connect(pan).connect(auto).connect(fader).connect(meter);
     const group = track.group && this.groups.get(track.group);
@@ -178,7 +226,7 @@ export class Engine {
       : ins.type === "drums" ? new Drums(ctx, input, ins.params)
       : ins.type === "sampler" ? new Sampler(ctx, input, ins.params)
       : null;
-    return { track, inst, input, fx, lp, hp, pan, auto, fader, meter, sendA, sendB };
+    return { track, inst, input, wait, fx, lp, hp, pan, auto, fader, meter, sendA, sendB };
   }
 
   // Rebuild one track's effect chain without touching its instrument.
@@ -192,12 +240,18 @@ export class Engine {
       this.disposeChannel(old);
     }
     this.channels.set(track.id, ch);
+    this.anchored.delete(track.id);
+    this.linkKeys();
+    this.lineUp();
     this.applyMix();
+    this.resync();
   }
 
   private disposeChannel(ch: Channel) {
     ch.inst?.stopAll(this.ctx.currentTime);
+    this.cut(this.ctx.currentTime, ch.track.id);
     for (const f of ch.fx) f.dispose();
+    ch.auto.disconnect();
     ch.fader.disconnect();
     ch.input.disconnect();
   }
@@ -243,7 +297,8 @@ export class Engine {
     this.master.high.gain.value = m.eqHigh;
     this.master.glue.threshold.value = -6 - m.glue * 24;
     this.master.limiter.threshold.value = m.ceiling - 0.3;
-    this.returnB.fx.set({ time: 0.75, feedback: 0.4, mix: 1, pingpong: 1 }, p.bpm);
+    this.returnA.fx.set({ ...RETURN_A, ...p.returns?.a }, p.bpm);
+    this.returnB.fx.set({ ...RETURN_B, ...p.returns?.b }, p.bpm);
   }
 
   // ---------- transport ----------
@@ -270,6 +325,7 @@ export class Engine {
     this.scheduledTo = fromBeat;
     this.clockScheduled = fromBeat;
     this.anchored.clear();
+    this.fresh = true;
     for (const s of this.slots.values()) {
       if (s.queued !== null) {
         s.playing = s.queued === -1 ? null : s.queued;
@@ -286,7 +342,9 @@ export class Engine {
     this.startBeat = this.mode === "arrange" ? this.beat : 0;
     this.playing = false;
     this.stopTimer();
+    this.countIn = -Infinity;
     const now = this.ctx.currentTime;
+    this.cut(now);
     for (const ch of this.channels.values()) {
       ch.inst?.stopAll(now);
       // Preserve the level of an in-progress layer fade while voices release.
@@ -307,6 +365,12 @@ export class Engine {
       ch.auto.gain.setTargetAtTime(1, now, 0.02);
       ch.lp.frequency.setTargetAtTime(22000, now, 0.02);
       ch.hp.frequency.setTargetAtTime(10, now, 0.02);
+      for (const lane of ch.track.auto ?? []) {
+        const [kind, fid, key] = lane.target.split(":"), i = kind === "fx" ? ch.fx.findIndex((f) => f.id === fid) : -1;
+        if (i < 0) continue;
+        const f = ch.track.fx.find((x) => x.id === fid)!, node = ch.fx[i], p = { ...FX_DEFAULTS[f.type], ...f.p };
+        for (const [prm, v] of node.at?.[key]?.(p[key]) ?? []) { prm.cancelScheduledValues(now); prm.setTargetAtTime(v, now, 0.02); }
+      }
     }
     this.anchored.clear();
     this.applyMix();
@@ -319,8 +383,30 @@ export class Engine {
       this.startBeat = b;
       this.startTime = this.ctx.currentTime;
       this.scheduledTo = Math.max(this.scheduledTo, b);
+      this.resync();
     } else this.project.bpm = bpm;
     this.applyMix();
+  }
+
+  // Recorded audio is one long event, so an edit while it plays has to restart it. Call after such an edit.
+  resync() {
+    if (!this.playing) return;
+    if (this.voices.size || this.project.tracks.some((t) => t.instrument.type === "audio")) {
+      this.cut(Math.max(this.ctx.currentTime, this.timeOf(this.scheduledTo)));
+      this.fresh = true;
+    }
+  }
+
+  // Ends recorded audio at `time`, on one track or all of them.
+  private cut(time: number, track?: string) {
+    for (const v of this.voices) {
+      if ((track && v.track !== track) || v.end <= time) continue;
+      v.end = time;
+      const g = v.gain.gain, now = this.ctx.currentTime;
+      if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(Math.max(now, time)); else g.cancelScheduledValues(time);
+      g.setTargetAtTime(0, time, EDGE / 3);
+      try { v.src.stop(time + EDGE * 3); } catch { /* not started */ }
+    }
   }
 
   private startTimer() {
@@ -383,6 +469,7 @@ export class Engine {
           s.playing = s.queued === -1 ? null : s.queued;
           s.queued = null;
           s.startBeat = nextBar;
+          this.cut(this.timeOf(nextBar), id);
         }
       }
     }
@@ -397,6 +484,7 @@ export class Engine {
         this.startTime = t;
         this.scheduledTo = ls;
         this.anchored.clear();
+        this.fresh = true;
         this.scheduleSpan(ls, ls + (to - le), only);
         this.scheduledTo = ls + (to - le);
         return;
@@ -410,19 +498,22 @@ export class Engine {
       if (this.mode === "arrange") {
         if (t.auto?.length) this.automate(ch, from, to);
         for (const pl of t.lane) {
-          const clip = t.slots.find((c) => c?.id === pl.clip);
-          if (clip) this.clipNotes(ch, clip, pl.start, pl.start, pl.start + pl.len, from, to);
+          const clip = clipOf(t, pl.clip), origin = pl.start - (pl.off ?? 0);
+          if (clip?.audio) this.clipAudio(ch, clip, origin, pl.start, pl.start + pl.len, from, to);
+          else if (clip) this.clipNotes(ch, clip, origin, pl.start, pl.start + pl.len, from, to);
         }
       } else {
         const s = this.slots.get(t.id);
         const clip = s && s.playing !== null ? t.slots[s.playing] : null;
-        if (clip && s) this.clipNotes(ch, clip, s.startBeat, Math.max(s.startBeat, from), Infinity, from, to);
+        if (clip?.audio && s) this.clipAudio(ch, clip, s.startBeat, s.startBeat, Infinity, from, to);
+        else if (clip && s) this.clipNotes(ch, clip, s.startBeat, Math.max(s.startBeat, from), Infinity, from, to);
       }
       const pat = this.patterns.get(t.id);
       if (pat && (this.mode === "session" || t.lane.length === 0)) this.patternNotes(ch, pat, from, to);
     }
-    if (this.metronome) {
-      for (let b = Math.ceil(from); b < to; b++) this.click(this.timeOf(b), b % 4 === 0);
+    this.fresh = false;
+    if (this.metronome || from < this.countIn) {
+      for (let b = Math.ceil(from); b < (this.metronome ? to : Math.min(to, this.countIn)); b++) this.click(this.timeOf(b), b % 4 === 0);
     }
     if (this.clockOut) {
       // MIDI clock is 24 pulses per quarter note.
@@ -446,7 +537,44 @@ export class Engine {
     }
   }
 
+  // Starts recorded audio where a clip begins in this span, or partway in after a jump.
+  private clipAudio(ch: Channel, clip: Clip, origin: number, playFrom: number, playTo: number, from: number, to: number) {
+    const a = clip.audio!, spb = this.spb;
+    if (this.mode === "arrange" && this.loop && from < this.loop[1]) playTo = Math.min(playTo, this.loop[1]);
+    for (let k = Math.max(0, Math.floor((from - origin) / clip.len)); origin + k * clip.len < Math.min(to, playTo); k++) {
+      const base = origin + k * clip.len;
+      const start = Math.max(base, playFrom), end = Math.min(base + clip.len, playTo);
+      const at = start < from && this.fresh ? from : start;
+      if (at < from || at >= to || end - at < 1e-6) continue;
+      const got = this.clipBuffer?.(a, this.project);
+      if (!got) continue;
+      const into = (at - start) * spb, len = (end - start) * spb, r = readAt(a, this.bpm, (at - base) * spb, got.ready);
+      const late = Math.max(0, -r.at / r.rate); // the recording starts after the clip does
+      const time = this.timeOf(at) + late, stop = this.timeOf(end), offset = Math.max(0, r.at);
+      if (offset >= got.buffer.duration || time >= stop) continue;
+      const src = this.ctx.createBufferSource(), gain = this.ctx.createGain(), level = dbToGain(a.gain), g = gain.gain;
+      src.buffer = got.buffer;
+      src.playbackRate.value = r.rate;
+      src.connect(gain).connect(ch.input);
+      const now = into + late, val = (s: number) => level * fadeAt(a, s, len);
+      g.setValueAtTime(0, time);
+      g.linearRampToValueAtTime(val(now + EDGE), time + EDGE);
+      if (now + EDGE < a.fadeIn) g.linearRampToValueAtTime(val(a.fadeIn), time + a.fadeIn - now);
+      const out = Math.max(EDGE, Math.min(a.fadeOut, len));
+      const outAt = Math.max(time + EDGE, stop - out);
+      g.setValueAtTime(val(now + (outAt - time)), outAt);
+      g.linearRampToValueAtTime(0, stop);
+      src.start(time, offset);
+      src.stop(stop + 0.01);
+      const voice: Voice = { src, gain, track: ch.track.id, end: stop };
+      this.voices.add(voice);
+      src.onended = () => { gain.disconnect(); this.voices.delete(voice); };
+    }
+  }
+
   private patternNotes(ch: Channel, pat: Pattern<Value>, from: number, to: number) {
+    from = Math.max(0, from);
+    if (to <= from) return;
     let evs;
     try { evs = pat.onsets(from / 4, to / 4); } catch { return; }
     for (const ev of evs) {
@@ -513,7 +641,12 @@ export class Engine {
         case "pan": write(ch.pan.pan, at); break;
         case "sendA": write(ch.sendA.gain, at); break;
         case "sendB": write(ch.sendB.gain, at); break;
-        default: break; // cutoff and res are applied per note
+        case "cutoff": case "res": break; // applied per note
+        default: {
+          const [, id, key] = lane.target.split(":");
+          const map = ch.fx.find((f) => f.id === id)?.at?.[key];
+          map?.(at(from)).forEach(([param], i) => write(param, (b) => map(at(b))[i][1]));
+        }
       }
     }
   }

@@ -1,15 +1,29 @@
 # Keyboard shortcuts
 
+Every shortcut can be changed. Press **?** for the list, click a key and press the new one.
+
 ## Everywhere
 
 | Key | Action |
 | --- | --- |
-| Space | Play / stop |
+| Ctrl+K | Search commands, sounds, effects, tracks and songs |
+| Space | Play or stop |
+| R | Record on the selected track |
+| Home | Go to the start |
+| Ctrl+L | Loop on or off |
+| M | Metronome |
 | 1 to 7 | Session, Arrange, Code, Mixer, DJ, Master, Sound Design |
-| B | Show or hide the sound browser |
+| B | Sound browser |
+| Ctrl+P | Keyboard panel |
+| Ctrl+J | Editor panel |
 | V | Visualizer. Esc closes it |
-| Ctrl+Z, Ctrl+Shift+Z (or Ctrl+Y) | Undo, redo |
+| Shift+M, Shift+S | Mute, solo the selected track |
+| Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste blocks or notes |
+| Ctrl+D, Ctrl+E | Duplicate, split |
+| Ctrl+A, Delete | Select all, delete |
 | Ctrl+S, Ctrl+O | Save on this device, import a file |
+| Ctrl+comma, ? | Customize the workspace, shortcuts |
 
 On a Mac, use Cmd instead of Ctrl.
 
@@ -25,19 +39,23 @@ On a Mac, use Cmd instead of Ctrl.
 
 | Input | Action |
 | --- | --- |
-| Click | Add a note |
-| Drag | Move a note, or resize it from its end |
-| Right-click, Delete, Backspace | Remove the selected note |
+| Click | Add a note, or a chord when **Chord** is on |
+| Drag | Move notes, or resize them from the end. Shift moves freely |
+| Shift-click, or a box with the arrow tool | Select several |
+| Arrow keys, Shift+Up and Down | Move the selection, by an octave |
+| Right-click, Delete | Remove |
+| Ctrl + scroll, Shift + scroll | Zoom in time, change the row height |
 
 ## Arrangement
 
 | Input | Action |
 | --- | --- |
-| Double-click a lane | Place the selected clip |
-| Alt-click a block | Delete it |
+| Double-click a lane | New clip, or place the selected one |
+| Drag, Shift + drag | Move with snap, move freely |
+| Alt-click a block or a point | Delete it |
 | Ctrl + scroll | Zoom |
-| Click in an automation lane | Add a point (Shift for quarter beats) |
-| Alt-click a point | Delete it |
+| Drag, double-click the ruler | Set a loop, add a marker |
+| Shift+A | Automation for the selected track |
 
 ## Code editor
 

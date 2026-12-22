@@ -32,17 +32,17 @@ test("First run and Simple mode", async t => {
     assert.equal(await page.locator(".record-spin textPath").textContent(), "Produce it. Mix it. Master it. Play it.");
     assert.equal(await page.locator(".welcome .studio-entry + *").count(), 0);
     assert.deepEqual(await page.locator(".entry-grid button").evaluateAll(cards => cards.map(c => [c.getAttribute("aria-label"), c.querySelector("span").textContent])), [
-      ["Make a beat", "Drums and rhythm"], ["Produce a track", "Melody and arrangement"],
+      ["Record a song", "Voice and instruments"], ["Make a beat", "Drums and rhythm"], ["Produce a track", "Melody and arrangement"],
       ["Engineer sounds", "Synths and textures"], ["DJ", "Mixing between tracks"],
     ]);
     const cards = page.locator(".entry-grid button");
     await cards.first().focus();
-    for(let i=0;i<4;i++){
+    for(let i=0;i<5;i++){
       if(i) await page.keyboard.press("Tab");
       assert.ok(await cards.nth(i).evaluate(b=>document.activeElement===b));
     }
     const rects=await cards.evaluateAll(bs=>bs.map(b=>b.getBoundingClientRect().toJSON()));
-    for(let j=1;j<4;j++) assert.ok(rects[j].y>rects[j-1].y || rects[j].x>rects[j-1].x);
+    for(let j=1;j<5;j++) assert.ok(rects[j].y>rects[j-1].y || rects[j].x>rects[j-1].x);
     if(process.env.OPENPROD_PROOFS) await page.screenshot({path:process.env.OPENPROD_PROOFS+"/Chooser-"+width+".png",fullPage:true});
     await act("Make a beat");
     await fits(".beat-page");

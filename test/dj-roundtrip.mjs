@@ -49,6 +49,6 @@ test("real render, master, encode and DJ import keep the score source separate f
     assert.equal(row.key, "7A");
     assert.equal(row.keyName, "Dm");
     assert.equal(row.bpm, 126);
-    assert.ok(Math.abs(row.firstBeat - 0.032) < 1e-6);
+    assert.ok(row.firstBeat === 0);
   }
 });

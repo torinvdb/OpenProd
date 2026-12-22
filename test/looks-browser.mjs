@@ -34,7 +34,8 @@ test("two layouts, three themes, one song and a persistent appearance", async t 
       await shot(name.split(" ")[0]+"-beat");
       await click("Studio");
       assert.ok(await p.evaluate(() => document.querySelector(".top").scrollWidth <= innerWidth));
-      await p.locator(".song-title").focus();
+      // Small screens leave the title out while the Simple button is there.
+      await (await p.locator(".song-title").isVisible() ? p.locator(".song-title") : p.getByRole("button", { name: "Songs", exact: true })).focus();
       await p.keyboard.press("Tab");
       assert.equal(await p.evaluate(() => document.activeElement.textContent), "Save");
       assert.ok(await p.evaluate(() => getComputedStyle(document.activeElement).outlineStyle!=="none"));
@@ -51,7 +52,7 @@ test("two layouts, three themes, one song and a persistent appearance", async t 
     if (width === 1280) {
       for (const k of ["piano","harp"]) assert.ok(await p.locator('.br-item [data-icon="'+k+'"]').count());
       await click("Audio effects");
-      assert.equal(await p.locator(".br-item > .ic").count(),8);
+      assert.equal(await p.locator(".br-item > .ic").count(),14);
       await shot("effects");
     }
     assert.deepEqual(errors,[]);

@@ -4,12 +4,36 @@ OpenProd ships only sounds that anyone can use for anything, including commercia
 
 ## OpenProd Factory
 
-Made by OpenProd's own code in `src/sounds/factory.ts`. Nothing is stored: every sound is generated on your device from a fixed seed, so it is identical everywhere and costs no download.
+Made by OpenProd's own code in `src/sounds/` (`factory.ts`, `acoustic.ts`, `electronic.ts`, with the shared DSP in `dsp.ts`). Nothing is stored: every sound is generated on your device from a fixed seed, so it is identical everywhere and costs no download.
 
-- **34 drum hits:** kicks (808, punch, 909, sub, distorted, lo-fi), snares, rim, claps, snap, hats, crash, ride, toms, cowbell, clave, woodblock, shaker, congas, tambourine, riser, downlifter, impact, zap.
-- **15 instruments:** glass keys, tine piano, drawbar organ, nylon and bright plucks, harp, mallet, bell, warm bass, sine sub, analog brass, soft lead, string pad, air pad, choir.
-- **28 synth presets** across bass, lead, keys, pluck, pad and bell/FX.
-- **7 drum kits** built from the hits above and from VCSL percussion.
+**Drums and percussion (105 hits)**
+
+- Electronic: kicks (808, punch, 909, sub, distorted, lo-fi, club), snares, rim, claps, snap, hats, crash, ride, toms, cowbell, clave, woodblock, shaker, congas, tambourine, riser, downlifter, impact, zap.
+- 808: short, long and boom kicks, snare and snappy snare, clap, rim, closed and open hats, cymbal, cowbell, three toms, conga, maracas.
+- Trap and boom bap: trap hats, snare, layered clap, rim; dusty kick, snare and hat; vinyl crackle.
+- Acoustic kit: studio, open and jazz kicks; studio, deep, rimshot and ghost snares; cross stick; three toms; closed, half-open, open and pedal hi-hats; two crashes, splash, china, ride and ride bell. Drums are modelled as struck heads with their real mode ratios; cymbals as bronze partials plus wash.
+- Brushes: slap, sweep, tap.
+- Folk and hands: foot stomps, hand clap and group claps, knee slap, cajon bass and slap, bongos, djembe bass and slap, frame drum, jingle stick.
+
+**Instruments (51)**
+
+| Group | Instruments |
+| --- | --- |
+| Guitars | Steel Acoustic, Nylon, 12-String, Lap Steel |
+| Folk strings | Banjo, Mandolin, Ukulele, Hammered Dulcimer, Gut Harp, Harp |
+| Bass | Upright, Acoustic Bass Guitar, Warm Bass, Sine Sub, Reese, Pluck Bass |
+| 808 | 808 Bass, Long, Distorted, Punch, Slide Down |
+| Bowed and reeds | Fiddle, Cello, String Section, Accordion, Harmonium |
+| Chords and keys | Felt Piano, Reed Electric Piano, Lo-fi Keys, Chord Stab (organ), Chord Stab (saw), Glass Keys, Tine Piano, Drawbar Organ |
+| Synths | Super Saw, Saw Lead, Square Lead, Synth Pluck, Bell Pluck, Analog Brass, Soft Lead, Nylon and Bright Plucks |
+| Pads | Warm, Dark, Bright, String Pad, Air Pad, Choir |
+| Mallets | Mallet, Bell |
+
+Plucked strings are physical models: a tuned string loop, a pick at a set point on the string, extra courses for 12-string and mandolin, and the body resonances of each instrument. Guitars, banjo, mandolin, ukulele, dulcimer, harp, basses and the reed piano have two velocity layers, so a soft touch is darker as well as quieter.
+
+**46 synth presets** for the built-in synth, across 808, bass, lead, chords, keys, pluck, pad and bell/FX.
+
+**15 drum kits:** Synth Kit, 808 Style, 909 Style, Heavy, Lo-fi, Acoustic Studio, Rock Kit, Jazz Brushes, Folk and Hands, Hand Drums, 808 Classic, Trap and Boom Bap from the factory sounds, plus Acoustic and Hand Percussion from VCSL.
 
 To use them in another DAW:
 
