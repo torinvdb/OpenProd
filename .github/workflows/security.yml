@@ -1,0 +1,36 @@
+# Checks every package against known vulnerabilities, and the workflows for unsafe patterns.
+# Runs weekly too, because new vulnerabilities turn up in code that has not changed.
+name: Security
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node scripts/sbom.mjs > openprod.cdx.json
+      # Findings that do not apply are explained in the VEX file. Everything else at medium or above fails.
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: openprod.cdx.json
+          vex: .github/openprod.openvex.json
+          severity-cutoff: medium
+          output-format: table
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          advanced-security: false
+          min-severity: medium

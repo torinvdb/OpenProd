@@ -1,0 +1,17 @@
+# Security fixes open a pull request right away. Other updates wait a week, so a hijacked release is caught first.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/", "/desktop"]
+    schedule: { interval: weekly }
+    cooldown:
+      default-days: 7
+      exclude: [electron] # Its patch releases carry Chromium security fixes.
+    groups:
+      npm: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }

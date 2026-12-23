@@ -1,6 +1,7 @@
 import { app, type View } from "./app.ts";
 import { button, h, icon, toast } from "./dom.ts";
 import { VIEW_INFO } from "./views.ts";
+import { SITE } from "../brand.ts";
 import { timeMap } from "../core/time.ts";
 import { Guest, Host, type Desk, type Edit, type Op } from "../core/together.ts";
 import { codeIn, invite, join, type Line } from "../io/peer.ts";
@@ -261,7 +262,7 @@ export function openTogether(code = "") {
       };
       it.line.onClose = () => { if (open === it.line) { open = null; problem("closed", "The connection did not work. Make a new invite and try again."); } };
       body.replaceChildren(h("ol", { class: "steps" },
-        h("li", null, h("strong", null, "Send them this link"), box("Invite link", `${location.href.split("#")[0]}#join=${it.code}`)),
+        h("li", null, h("strong", null, "Send them this link"), box("Invite link", `${location.protocol === "app:" ? SITE : location.href.split("#")[0]}#join=${it.code}`)),
         h("li", null, h("strong", null, "They open it and send you a reply"), h("p", { class: "muted sm" }, "Keep this window open. An invite works for one person.")),
         h("li", null, h("strong", null, "Paste their reply"), reply)), h("div", { class: "row gap" }, button("Connect", connect, { class: "primary" }), back()));
     } catch (e) { home(); problem(e, "This browser could not make an invite."); }

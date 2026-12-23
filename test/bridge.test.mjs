@@ -26,3 +26,12 @@ test("bridge relays OSC both ways", async (t) => {
   assert.equal(m.args[0], 0.25);
   ws.close();
 });
+
+test("bridge lets in the desktop app and refuses other sites", async (t) => {
+  const p = spawn(process.execPath, ["bin/openprod.mjs", "bridge", "--ws", "17401", "--osc-in", "19002"], { stdio: "pipe" });
+  t.after(() => p.kill());
+  await new Promise((r) => p.stdout.on("data", (d) => String(d).includes("Studio bridge") && r()));
+  const from = (origin) => new Promise((r) => { const ws = new WebSocket("ws://127.0.0.1:17401", { headers: { origin } }); ws.onopen = () => { ws.close(); r(true); }; ws.onerror = () => r(false); });
+  assert.equal(await from("app://openprod"), true);
+  assert.equal(await from("https://example.com"), false);
+});

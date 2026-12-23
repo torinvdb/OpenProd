@@ -6,6 +6,7 @@ import { bassTrade, nextPhrase } from "../dj/transition.ts";
 import { readRender, importedKey } from "../io/render-info.ts";
 import { app } from "./app.ts";
 import { button, download, fader, h, icon, knob, peakDb, pickFile, select, toast } from "./dom.ts";
+import { ask } from "./menu.ts";
 import { meter } from "./mixer.ts";
 import { DECK_FX, Deck, crossfade, type DeckFx } from "../dj/deck.ts";
 import { pathKey, matchCollection, fromRekordboxXml, library, toM3u, toRekordboxXml, toTraktorNml, type DjTrack, type Playlist } from "../dj/library.ts";
@@ -310,15 +311,14 @@ async function exportUsb() {
   dj.busy = ""; app.render();
 }
 
-async function newPlaylist(ids: string[] = []) {
-  const name = prompt("Playlist name", `Playlist ${dj.playlists.length + 1}`);
-  if (!name) return null;
-  const p: Playlist = { id: uid("p"), name, tracks: ids };
-  dj.playlists.push(p);
-  await library.putPlaylist(p);
-  dj.libFilter = p.id;
-  app.render();
-  return p;
+function newPlaylist(ids: string[] = []) {
+  ask("Playlist name", `Playlist ${dj.playlists.length + 1}`, async (name) => {
+    const p: Playlist = { id: uid("p"), name, tracks: ids };
+    dj.playlists.push(p);
+    await library.putPlaylist(p);
+    dj.libFilter = p.id;
+    app.render();
+  });
 }
 
 async function addToPlaylist(p: Playlist, ids: string[]) {
@@ -844,7 +844,7 @@ function libraryView(): HTMLElement {
   if (!pl || dj.sort.key !== "added") list = [...list].sort((a, b) => { const x = a[key] ?? "", y = b[key] ?? ""; return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * dir; });
   const th = (label: string, k?: typeof key) => h("th", { class: k ? "sortable" : "", onclick: k ? () => { dj.sort = { key: k, dir: dj.sort.key === k ? -dj.sort.dir : 1 }; app.render(); } : undefined }, label, k && dj.sort.key === k ? (dj.sort.dir > 0 ? " ^" : " v") : "");
   const addMenu = (t: DjTrack) => select("", [["", "+ List"], ...dj.playlists.map((p) => [p.id, p.name] as [string, string]), ["__new", "New playlist..."]], async (v) => {
-    if (v === "__new") await newPlaylist([t.id]);
+    if (v === "__new") newPlaylist([t.id]);
     else { const p = dj.playlists.find((x) => x.id === v); if (p) await addToPlaylist(p, [t.id]); }
   }, "xs addlist");
   const rows = list.map((t) => {
@@ -866,13 +866,13 @@ function libraryView(): HTMLElement {
     tr.addEventListener("dragstart", (e) => e.dataTransfer?.setData("text/openprod-track", t.id));
     return tr;
   });
-  const folder = (id: string, label: string, n: number) => h("button", { class: `br-cat ${dj.libFilter === id ? "on" : ""}`, onclick: () => { dj.libFilter = id; app.render(); } }, label, h("span", { class: "dim" }, ` ${n}`));
+  const folder = (id: string, label: string, n: number) => h("button", { class: `br-cat ${dj.libFilter === id ? "on" : ""}`, onclick: () => { if (dj.libFilter !== id) { dj.libFilter = id; app.render(); } } }, label, h("span", { class: "dim" }, ` ${n}`));
   const plItem = (p: Playlist) => {
     const b = folder(p.id, p.name, p.tracks.length);
     b.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("text/openprod-track")) { e.preventDefault(); b.classList.add("drop"); } });
     b.addEventListener("dragleave", () => b.classList.remove("drop"));
     b.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); b.classList.remove("drop"); const id = e.dataTransfer?.getData("text/openprod-track"); if (id) addToPlaylist(p, [id]); });
-    b.addEventListener("dblclick", async () => { const n = prompt("Rename playlist", p.name); if (n) { p.name = n; await library.putPlaylist(p); app.render(); } });
+    b.addEventListener("dblclick", () => ask("Rename playlist", p.name, async (n) => { p.name = n; await library.putPlaylist(p); app.render(); }));
     return b;
   };
   const search = h("input", { class: "br-search", type: "search", placeholder: "Search tracks", value: dj.libQuery, oninput: (e: Event) => {

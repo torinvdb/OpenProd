@@ -18,6 +18,27 @@ if (process.argv.includes("--png")) {
     await page.screenshot({ path: new URL(`../public/${file}`, import.meta.url).pathname, omitBackground: !pad });
     console.log("wrote", file);
   }
+  // Desktop icons: both formats are a short header followed by the PNG files.
+  const png = async (size) => {
+    await page.setViewportSize({ width: size, height: size });
+    await page.setContent(`<body style="margin:0">${svg.replace("<svg ", `<svg style="display:block" width="${size}" height="${size}" `)}</body>`);
+    return page.screenshot({ omitBackground: true });
+  };
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+  const mac = [];
+  for (const [type, size] of [["ic07", 128], ["ic08", 256], ["ic09", 512], ["ic10", 1024]]) { const b = await png(size); mac.push(Buffer.from(type), u32(b.length + 8), b); }
+  const macBody = Buffer.concat(mac);
+  writeFileSync(new URL("../desktop/icon.icns", import.meta.url), Buffer.concat([Buffer.from("icns"), u32(macBody.length + 8), macBody]));
+  const sizes = [16, 32, 48, 256], win = [], dir = Buffer.alloc(6 + 16 * sizes.length);
+  dir.writeUInt16LE(1, 2); dir.writeUInt16LE(sizes.length, 4);
+  let offset = dir.length;
+  for (const [i, size] of sizes.entries()) {
+    const b = await png(size), e = 6 + 16 * i;
+    dir[e] = dir[e + 1] = size % 256; // 0 means 256
+    dir.writeUInt16LE(1, e + 4); dir.writeUInt16LE(32, e + 6); dir.writeUInt32LE(b.length, e + 8); dir.writeUInt32LE(offset, e + 12);
+    offset += b.length; win.push(b);
+  }
+  writeFileSync(new URL("../desktop/icon.ico", import.meta.url), Buffer.concat([dir, ...win]));
   await page.setViewportSize({ width: 1200, height: 630 });
   await page.setContent(`<body style="margin:0">${socialSvg()}</body>`);
   await page.screenshot({ path: new URL("../public/social.png", import.meta.url).pathname });
