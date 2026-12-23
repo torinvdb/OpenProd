@@ -1,24 +1,39 @@
-// Web MIDI: note input, controller mapping with MIDI learn, clock in and out, and note output.
+// Web MIDI: note input, controller mapping with MIDI learn, button lights, clock in and out, and note output.
 import { Controls } from "../core/controls.ts";
-
-export type Binding = { input: string; status: number; data1: number; control: string; mode?: "abs" | "rel" | "button" };
+import { MidiMap, read, type Binding } from "./midi-map.ts";
 
 const STORE = "openprod-midi-map";
 
+function stored(): Binding[] {
+  try {
+    const b: Binding[] = JSON.parse(localStorage.getItem(STORE) ?? "[]");
+    // Older versions kept a second copy when a mapping was imported twice, and every button then pressed twice.
+    return [...new Map(b.map((x) => [JSON.stringify(x), x])).values()];
+  } catch { return []; }
+}
+
 export class Midi {
   access: MIDIAccess | null = null;
-  bindings: Binding[] = JSON.parse(localStorage.getItem(STORE) ?? "[]");
-  learning: string | null = null;
+  map = new MidiMap(stored(), Controls);
   onNote: ((pitch: number, vel: number, on: boolean) => void) | null = null;
   onCC: ((cc: number, value: number) => void) | null = null;
-  onBend: ((value: number) => void) | null = null; // -1..1
   onClock: ((bpm: number) => void) | null = null;
   onTransport: ((msg: "start" | "stop" | "continue") => void) | null = null;
   onChange: (() => void) | null = null;
   clockOutputs = new Set<string>();
   clockIn = false;
-  private ticks: number[] = [];
   error = "";
+  private ticks: number[] = [];
+  private lit = new Map<string, boolean>(); // what each controller light was last told
+  private sent: { key: string; at: number }[] = [];
+
+  constructor() {
+    this.map.onSave = () => {
+      try { localStorage.setItem(STORE, JSON.stringify(this.map.bindings)); } catch { /* storage is full; the mapping lasts until the page closes */ }
+      this.lit.clear();
+      this.onChange?.();
+    };
+  }
 
   async init() {
     if (!navigator.requestMIDIAccess) { this.error = "This browser has no Web MIDI. Chrome, Edge, Opera, Firefox and Android work."; return false; }
@@ -28,8 +43,10 @@ export class Midi {
       this.error = `MIDI access was refused (${e instanceof Error ? e.message : e})`;
       return false;
     }
+    this.error = "";
     const wire = () => {
-      for (const input of this.access!.inputs.values()) input.onmidimessage = (e) => this.message(input, e);
+      for (const input of this.inputs) input.onmidimessage = (e) => this.message(input, e);
+      this.lit.clear();
       this.onChange?.();
     };
     this.access.onstatechange = wire;
@@ -40,44 +57,47 @@ export class Midi {
   get inputs() { return this.access ? [...this.access.inputs.values()] : []; }
   get outputs() { return this.access ? [...this.access.outputs.values()] : []; }
 
-  learn(control: string | null) { this.learning = control; this.onChange?.(); }
-  save() { localStorage.setItem(STORE, JSON.stringify(this.bindings)); this.onChange?.(); }
-  unbind(control: string) { this.bindings = this.bindings.filter((b) => b.control !== control); this.save(); }
-
   private message(input: MIDIInput, e: MIDIMessageEvent) {
     const d = e.data;
     if (!d?.length) return;
-    const st = d[0];
-    if (st === 0xf8) return this.clockTick(e.timeStamp);
-    if (st === 0xfa) return this.onTransport?.("start");
-    if (st === 0xfb) return this.onTransport?.("continue");
-    if (st === 0xfc) return this.onTransport?.("stop");
-    if (st >= 0xf0) return;
-    const type = st & 0xf0;
-    const name = input.name ?? input.id;
-    if (this.learning && (type === 0xb0 || type === 0x90)) {
-      const c = Controls.get(this.learning);
-      this.bindings = this.bindings.filter((b) => b.control !== this.learning && !(b.input === name && b.status === st && b.data1 === d[1]));
-      this.bindings.push({ input: name, status: st, data1: d[1], control: this.learning, mode: c?.kind === "button" ? "button" : "abs" });
-      this.learning = null;
-      this.save();
-      return;
-    }
-    const matches = this.bindings.filter((b) => (b.input === name || b.input === "*") && (b.status === st || (type === 0x80 && b.status === (0x90 | (st & 15)))) && b.data1 === d[1]);
-    if (matches.length) {
-      for (const b of matches) {
-        const off = type === 0x80 || (type === 0x90 && d[2] === 0);
-        if (b.mode === "button") Controls.set(b.control, off ? 0 : 1);
-        else if (b.mode === "rel") Controls.set(b.control, d[2] > 64 ? d[2] - 128 : d[2]);
-        else Controls.set(b.control, d[2] / 127);
-      }
-      return;
-    }
-    if (type === 0x90 || type === 0x80) this.onNote?.(d[1], d[2] / 127, type === 0x90 && d[2] > 0);
-    else if (type === 0xb0) this.onCC?.(d[1], d[2] / 127);
-    else if (type === 0xe0) this.onBend?.(((d[2] << 7) | d[1]) / 8192 - 1);
+    if (d[0] === 0xf8) return this.clockTick(e.timeStamp);
+    // DJ mixers have their own start and stop buttons. They only run the studio when it follows the clock.
+    if (d[0] >= 0xf0) { if (this.clockIn) this.onTransport?.(d[0] === 0xfa ? "start" : d[0] === 0xfb ? "continue" : "stop"); return; }
+    const name = input.name ?? input.id, m = read(name, d, e.timeStamp);
+    if (!m || this.echo(`${name}/${d.join()}`, e.timeStamp) || this.map.handle(m)) return;
+    if (m.type === 0x90) this.onNote?.(m.data1, m.value / 127, m.value > 0);
+    else if (m.type === 0xb0) this.onCC?.(m.data1, m.value / 127);
   }
 
+  // ---------- lights ----------
+  // Controllers light a button when they get its own message back: 127 for on, 0 for off.
+  light(states: Record<string, boolean>) {
+    if (!this.outputs.length) return;
+    for (const b of this.map.bindings) {
+      const on = states[b.control];
+      if (on === undefined || b.mode !== "button") continue;
+      for (const o of this.outputs) {
+        // A mapping file fits any device, so it lights the outputs that have an input of the same name.
+        if (b.input === "*" ? !this.inputs.some((i) => i.name === o.name) : o.name !== b.input) continue;
+        const key = `${o.id}/${b.status}/${b.data1}`;
+        if (this.lit.get(key) === on) continue;
+        this.lit.set(key, on);
+        const msg = [b.status, b.data1, on ? 127 : 0];
+        this.sent.push({ key: `${o.name}/${msg.join()}`, at: performance.now() });
+        o.send(msg);
+      }
+    }
+  }
+
+  // A virtual port hands our own light message straight back. It must not press the button again.
+  private echo(key: string, at: number) {
+    this.sent = this.sent.filter((s) => at - s.at < 30);
+    const i = this.sent.findIndex((s) => s.key === key);
+    if (i >= 0) this.sent.splice(i, 1);
+    return i >= 0;
+  }
+
+  // ---------- clock and notes out ----------
   private clockTick(t: number) {
     if (!this.clockIn) return;
     this.ticks.push(t);
@@ -117,6 +137,9 @@ export class Midi {
   }
 }
 
+// Older Mixxx mappings name the EQ bands this way.
+const RENAMED: Record<string, number> = { filterLow: 1, filterMid: 2, filterHigh: 3 };
+
 // Import the plain (non-script) controls of a Mixxx .midi.xml mapping.
 export function importMixxxMapping(xml: string): { bindings: Binding[]; skipped: number; name: string } {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
@@ -124,16 +147,19 @@ export function importMixxxMapping(xml: string): { bindings: Binding[]; skipped:
   const bindings: Binding[] = [];
   let skipped = 0;
   for (const c of Array.from(doc.querySelectorAll("controls > control"))) {
-    const group = c.querySelector("group")?.textContent?.trim() ?? "";
-    const key = c.querySelector("key")?.textContent?.trim() ?? "";
-    const status = Number(c.querySelector("status")?.textContent?.trim());
-    const data1 = Number(c.querySelector("midino")?.textContent?.trim());
-    const opts = c.querySelector("options");
-    if (!group || !key || isNaN(status) || isNaN(data1) || opts?.querySelector("script-binding") || key.includes(".")) { skipped++; continue; }
-    const id = `${group}.${key}`;
-    const type = status & 0xf0;
-    const mode = opts?.querySelector("selectknob, diff") ? "rel" : type === 0x90 || type === 0x80 ? "button" : "abs";
-    bindings.push({ input: "*", status: type === 0x80 ? 0x90 | (status & 15) : status, data1, control: id, mode });
+    const text = (tag: string) => c.querySelector(tag)?.textContent?.trim() ?? "";
+    const group = text("group"), key = text("key"), status = Number(text("status") || NaN), bend = (status & 0xf0) === 0xe0, data1 = bend ? 0 : Number(text("midino") || NaN);
+    const opts = c.querySelector("options"), has = (tag: string) => !!opts?.querySelector(tag);
+    if (!group || !key || isNaN(status) || isNaN(data1) || has("script-binding") || key.includes(".")) { skipped++; continue; }
+    const note = (status & 0xf0) === 0x90 || (status & 0xf0) === 0x80, band = RENAMED[key];
+    const b: Binding = { input: "*", status: note ? 0x90 | (status & 15) : status, data1,
+      control: band ? `[EqualizerRack1_${group}_Effect1].parameter${band}` : `${group}.${key}`,
+      mode: has("selectknob") || has("diff") ? "rel" : has("rot64") || has("rot64inv") || has("rot64fast") ? "rel64" : has("switch") ? "switch" : note || has("button") ? "button" : "abs" };
+    if (has("invert") || has("rot64inv")) b.invert = true;
+    // Files list a press and its release, or the two halves of a fine fader, as separate controls. Here they are one.
+    const twin = bindings.find((x) => x.control === b.control && x.status === b.status && (x.data1 === b.data1 || (has("fourteen-bit-lsb") && x.data1 === b.data1 - 32)));
+    if (!twin) bindings.push(b);
+    else if (twin.data1 !== b.data1) twin.lsb = b.data1;
   }
   return { bindings, skipped, name };
 }

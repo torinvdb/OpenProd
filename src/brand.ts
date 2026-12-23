@@ -1,5 +1,5 @@
 export const NAME = "OpenProd";
-export const SLUG = "openprod";
+export const SITE = "https://torinvdb.github.io/OpenProd/";
 
 type Ink = "theme" | "dark" | "light" | "mono";
 const inks = {

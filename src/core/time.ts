@@ -134,7 +134,6 @@ export function bars(p: Bars, from: number, to: number): Bar[] {
   while (b.start < to - 1e-9 && out.length < 20000) { out.push(b); b = barAt(p, b.start + b.len); }
   return out;
 }
-export const evenBars = (p: Bars) => !p.sigs?.length;
 
 // Where the metronome clicks: once per note of the lower number. 6/8, 9/8 and 12/8 also stress each group of three.
 export function clicks(p: Bars, from: number, to: number): { beat: number; level: 0 | 1 | 2 }[] {

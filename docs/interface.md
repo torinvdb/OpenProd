@@ -76,7 +76,7 @@ The line at the bottom says what the pointer is over. Pressing Stop fades active
 | Code | 3 | Live coding tracks |
 | Mixer | 4 | All channels, effects, sends and the master bus |
 | Master | 6 | Mastering and loudness |
-| DJ | 5 | Two decks, mixer, sampler and the library |
+| DJ | 5 | Two or four decks, mixer, sampler and the library |
 
 ## The editor
 

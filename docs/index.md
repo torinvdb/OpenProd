@@ -40,7 +40,7 @@ Use **Songs** to open, duplicate or rename a song. **Save** writes the latest ch
 | Live code | A pattern language in the spirit of TidalCycles | [Live coding](live-coding.md) |
 | Master | Loudness targets or match a reference track | [Mastering](mastering.md) |
 | Export | WAV, AIFF, FLAC, stems, MIDI, DAWproject | [Export](export.md) |
-| DJ | Two decks, sync lock, hot cues, loops, beat FX, auto mix, mix recording | [DJ](dj.md) |
+| DJ | Two or four decks, sync lock, hot cues, loops, beat FX, auto mix, mix recording | [DJ](dj.md) |
 | Library | Analysis, corrections, playlists, desktop XML and USB format limits | [Library](library.md) |
 | Connect | MIDI, clock, controllers, OSC, DAWs and DJ software | [Integrations](integrations.md) |
 | Automate | Scripting API, command line rendering, skills for AI agents | [Scripting](scripting.md), [Agents](agents.md) |

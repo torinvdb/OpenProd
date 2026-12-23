@@ -1,0 +1,16 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/torinvdb/OpenProd/blob/main/.github/openprod.openvex.json",
+  "author": "OpenProd maintainers",
+  "timestamp": "2026-12-23T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": { "name": "GHSA-rwwr-mcmf-whxp" },
+      "products": [{ "@id": "pkg:npm/plist@3.1.1" }],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the binary property list parser. plist 3.1.1 only reads XML. It is a build tool, not part of the app, and only reads files from Electron's own download."
+    }
+  ]
+}

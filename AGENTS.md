@@ -24,17 +24,20 @@ npx openprod mix <a.wav> <b.wav> [--bars 16] [-o mix.wav]
 | `src/songs` | Example songs written as code, one step per part, and the helpers in `build.ts` |
 | `src/dj` | Deck player, analysis (tempo, grid, key, loudness), library, USB and DJ formats |
 | `src/master` | FFT, BS.1770 loudness, limiter, reference matching |
-| `src/io` | MIDI, MIDI files, WAV, AIFF, FLAC, ZIP, DAWproject, OSC client |
+| `src/io` | MIDI and controller mapping, audio outputs, MIDI files, WAV, AIFF, FLAC, ZIP, DAWproject, OSC client |
 | `src/sounds` | Factory sound generators, presets, library catalog, SFZ parser |
 | `src/ui` | Views and widgets, plain DOM through `h()` in `dom.ts` |
 | `src/api.ts` | `window.openprodApi`, the stable scripting surface |
 | `bin/openprod.mjs` | CLI: serve, render, mix, bridge, doctor |
 | `scripts/docs.mjs` | Builds the docs site; `NAV` lists every page |
+| `desktop/` | Desktop app: Electron shell, packager and smoke test, with its own lockfile |
 | `docs/` | User docs (Markdown), one page per feature |
 
 ## Rules
 
 - **No runtime dependencies.** Dev tools only. `playwright-core` stays optional and is never added to `package.json`.
+- **Desktop.** `desktop/main.mjs` gives the page no Node access. A new browser permission or remote site needs a line in its `ALLOWED` or `CSP`. `prompt()` does not exist there; use `ask()`.
+- **Vulnerabilities.** Update the package. If that is not possible and it does not affect OpenProd, explain why in `.github/openprod.openvex.json`.
 - **License.** MIT. Never copy code from openDAW, Surge, Strudel, Tidal, Mixxx or Matchering (GPL or AGPL). Studying them is fine.
 - **Sounds** must be CC0 or public domain.
 - **Tests import TypeScript directly** through Node's type stripping, so code that tests import cannot use TS-only syntax such as parameter properties or enums.

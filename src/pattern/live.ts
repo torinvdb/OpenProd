@@ -4,7 +4,6 @@ import { SCALES } from "../core/scales.ts";
 
 // Functions available inside the code editor.
 
-export const SCALE_NAMES = Object.keys(SCALES);
 
 export function scaleNote(degree: number, scale: string): number {
   const [rootName, kind = "major"] = scale.split(":");

@@ -24,6 +24,42 @@ function append(el: Node, children: Child[]) {
   }
 }
 
+// ---------- live drawing ----------
+// Anything that moves is drawn once per frame while it is on the page. The page also calls paint()
+// right after it is rebuilt, so new canvases never show up empty.
+type Live = { draw: (time: number) => void; every: number; last: number };
+const drawing = new Map<Element, Live>();
+let liveFrame = 0;
+export function live(el: Element, draw: (time: number) => void, every = 0) {
+  drawing.set(el, { draw, every, last: -Infinity });
+  liveFrame ||= requestAnimationFrame(tick);
+}
+export function paint(now = performance.now()) {
+  for (const [el, d] of drawing) {
+    if (!el.isConnected) drawing.delete(el);
+    else if (now - d.last >= d.every) {
+      d.last = now;
+      if (d.every === Infinity) drawing.delete(el); // drawn once
+      d.draw(now);
+    }
+  }
+}
+function tick(now: number) {
+  liveFrame = 0;
+  paint(now);
+  if (drawing.size) liveFrame ||= requestAnimationFrame(tick);
+}
+
+// A cleared canvas at the size it has on screen, in CSS pixels.
+export function fit(c: HTMLCanvasElement) {
+  const dpr = devicePixelRatio || 1, w = c.clientWidth, hh = c.clientHeight, pw = Math.round(w * dpr), ph = Math.round(hh * dpr);
+  if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+  const g = c.getContext("2d")!;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, hh);
+  return { g, w, hh, dpr };
+}
+
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
 
 export type IconName = "plugin" | "arp" | "chord" | "scale" | "people" | "play" | "stop" | "rec" | "loop" | "metro" | "plus" | "x" | "gear" | "up" | "down" | "right" | "power" | "save" | "folder" | "sync" | "headphones" | "side" | "palette" | "sliders" | "undo" | "redo" | "midi" | "piano" | "wave" | "sequence" | "soundwave" | "synth" | "harp" | "drums" | "sample" | "eq" | "comp" | "drive" | "filter" | "delay" | "reverb" | "chorus" | "crusher" | "mic" | "search" | "grid" | "arrange" | "mixer" | "code" | "disc" | "master" | "cut" | "copy" | "magnet" | "pointer" | "pencil" | "more" | "start" | "layout" | "export" | "duck" | "gate" | "limiter" | "phaser" | "tremolo" | "width" | "note" | "flag" | "clock" | "tuner" | "keyboard" | "trash" | "link";
@@ -179,7 +215,7 @@ export function knob(o: KnobOpts): HTMLElement {
   });
   if (o.id) {
     el.dataset.control = o.id;
-    if (!o.learnOnly) Controls.register(o.id, { kind: "knob", label: o.label, set: (v) => set(v) });
+    if (!o.learnOnly) Controls.register(o.id, { kind: "knob", label: o.label, get: () => norm, set });
   }
   return el;
 }
@@ -208,19 +244,20 @@ export function button(label: string | Node, onClick: (e: MouseEvent) => void, o
   }
   if (opts.id) {
     b.dataset.control = opts.id;
-    if (!opts.learnOnly) Controls.register(opts.id, { kind: "button", label: typeof label === "string" ? label : opts.title, set: (v) => opts.hold ? opts.hold(v > 0) : v > 0 && onClick(new MouseEvent("click")) });
+    if (!opts.learnOnly) Controls.register(opts.id, { kind: "button", hold: !!opts.hold, label: typeof label === "string" ? label : opts.title, set: (v) => opts.hold ? opts.hold(v > 0) : v > 0 && onClick(new MouseEvent("click")) });
   }
   return b;
 }
 
-export function fader(o: { value: number; min: number; max: number; onInput: (v: number) => void; id?: string; label?: string; vertical?: boolean; def?: number; learnOnly?: boolean }) {
+export function fader(o: { value: number; min: number; max: number; onInput: (v: number) => void; id?: string; label?: string; vertical?: boolean; def?: number; learnOnly?: boolean; sync?: KnobOpts["sync"] }) {
   const input = h("input", { type: "range", min: o.min, max: o.max, step: (o.max - o.min) / 1000, value: o.value, class: `fader ${o.vertical === false ? "h" : "v"}`, "aria-label": o.label ?? "fader" }) as HTMLInputElement;
+  o.sync?.((v) => { input.value = String(v); });
   input.addEventListener("input", () => o.onInput(Number(input.value)));
   input.addEventListener("dblclick", () => { if (o.def !== undefined) { input.value = String(o.def); o.onInput(o.def); } });
   input.addEventListener("pointerdown", (e) => { if (learnHook(o.id)) e.preventDefault(); });
   if (o.id) {
     input.dataset.control = o.id;
-    if (!o.learnOnly) Controls.register(o.id, { kind: "knob", label: o.label, set: (v) => { const x = o.min + v * (o.max - o.min); input.value = String(x); o.onInput(x); } });
+    if (!o.learnOnly) Controls.register(o.id, { kind: "knob", label: o.label, get: () => (Number(input.value) - o.min) / (o.max - o.min), set: (v) => { const x = o.min + v * (o.max - o.min); input.value = String(x); o.onInput(x); } });
   }
   return input;
 }

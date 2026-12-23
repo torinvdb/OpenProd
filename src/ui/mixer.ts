@@ -5,7 +5,7 @@ import { popMenu, ask } from "./menu.ts";
 import { trackItems } from "./arrange.ts";
 import { layout } from "./layout.ts";
 import { app } from "./app.ts";
-import { button, select, fader, h, knob, peakDb } from "./dom.ts";
+import { button, select, fader, fit, h, knob, live, peakDb } from "./dom.ts";
 import { tc, safeHue } from "./theme.ts";
 
 const dbFmt = (v: number) => (v <= -59.5 ? "-inf" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`);
@@ -13,13 +13,8 @@ const dbFmt = (v: number) => (v <= -59.5 ? "-inf" : `${v > 0 ? "+" : ""}${v.toFi
 export function meter(get: () => number[], cls = ""): HTMLCanvasElement {
   const c = h("canvas", { class: `meter ${cls}` }) as HTMLCanvasElement;
   const hold = [-120, -120];
-  const draw = () => {
-    if (!c.isConnected) return;
-    const w = c.clientWidth, hh = c.clientHeight, dpr = devicePixelRatio || 1;
-    if (c.width !== w * dpr) { c.width = w * dpr; c.height = hh * dpr; }
-    const g = c.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, hh);
+  live(c, () => {
+    const { g, w, hh } = fit(c);
     const vals = get();
     const horiz = w > hh;
     const bw = (horiz ? hh : w) / vals.length;
@@ -43,9 +38,7 @@ export function meter(get: () => number[], cls = ""): HTMLCanvasElement {
       g.fillStyle = hold[i] > -0.1 ? tc("meterHi") : tc("muted");
       g.fillRect(i * bw + 1, y(hold[i]), bw - 2, 2);
     });
-    requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
+  });
   return c;
 }
 
@@ -146,11 +139,6 @@ export function mixerView(): HTMLElement {
     h("div", { class: "db reduction" }, "GR ", h("span", null, "0.0")),
   );
   const gr = master.querySelector(".reduction span")!;
-  const tick = () => {
-    if (!master.isConnected) return;
-    gr.textContent = (eng.master.limiter.reduction + eng.master.glue.reduction).toFixed(1);
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+  live(master, () => { gr.textContent = (eng.master.limiter.reduction + eng.master.glue.reduction).toFixed(1); });
   return h("div", { class: "mixer" }, h("div", { class: "strips" }, ...strips, ...buses, returnStrip("a"), returnStrip("b"), master));
 }

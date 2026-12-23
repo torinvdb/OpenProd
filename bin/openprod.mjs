@@ -286,7 +286,7 @@ function bridge() {
   const server = createServer((_, res) => res.writeHead(426).end("WebSocket only"));
   server.on("upgrade", (req, sock) => {
     const origin = req.headers.origin ?? "";
-    if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) && !flag("any-origin", false)) {
+    if (origin && origin !== "app://openprod" && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) && !flag("any-origin", false)) {
       sock.end("HTTP/1.1 403 Forbidden\r\n\r\n");
       console.log(`Refused a connection from ${origin}. Pass --any-origin to allow pages from other sites.`);
       return;

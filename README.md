@@ -80,6 +80,8 @@ Use the [theme picker](docs/media/themes.png) to change the look independently o
 
 **In the browser.** Open the hosted site (GitHub Pages, see below). On a phone, use "Add to Home Screen" to install it as an app that works offline.
 
+**As a desktop app.** Download it for [Mac, Windows or Linux](https://github.com/torinvdb/OpenProd/releases/latest). See [first start and how to check a download](docs/install.md#desktop-app).
+
 **On your computer**, with Node.js 20 or newer:
 
 ```sh

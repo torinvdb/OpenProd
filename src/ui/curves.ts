@@ -1,5 +1,5 @@
 import { app } from "./app.ts";
-import { h } from "./dom.ts";
+import { h, live } from "./dom.ts";
 import { tc } from "./theme.ts";
 import type { SynthParams, Track } from "../core/project.ts";
 
@@ -9,7 +9,7 @@ const LO = 20, HI = 20000;
 const fx = (f: number, w: number) => (Math.log(f / LO) / Math.log(HI / LO)) * w;
 const xf = (x: number, w: number) => LO * Math.pow(HI / LO, Math.min(1, Math.max(0, x / w)));
 
-function canvas(w: number, hh: number, label: string, paint: (g: CanvasRenderingContext2D, w: number, h: number) => void, live = false) {
+function canvas(w: number, hh: number, label: string, paint: (g: CanvasRenderingContext2D, w: number, h: number) => void, moves = false) {
   const el = h("canvas", { class: "curve-cv", style: `width:${w}px;height:${hh}px`, role: "img", "aria-label": label });
   const draw = () => {
     const dpr = devicePixelRatio || 1;
@@ -18,8 +18,8 @@ function canvas(w: number, hh: number, label: string, paint: (g: CanvasRendering
     g.scale(dpr, dpr);
     paint(g, w, hh);
   };
-  if (live) { let last = 0; const tick = (t: number) => { if (!el.isConnected) return; requestAnimationFrame(tick); if (t - last < 40) return; last = t; draw(); }; requestAnimationFrame(tick); }
-  requestAnimationFrame(draw);
+  // A still curve is drawn once, after the caller has set it up.
+  live(el, draw, moves ? 40 : Infinity);
   return { el, draw };
 }
 

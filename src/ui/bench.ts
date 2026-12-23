@@ -4,7 +4,7 @@ import { limits, maxRoutes, sources, targets } from "../core/routing.ts";
 import { defaultSynth, type SynthParams, type Route, uid, type Track, type Instrument, type Fx } from "../core/project.ts";
 import { app } from "./app.ts";
 import { deviceView } from "./devices.ts";
-import { button, h, select } from "./dom.ts";
+import { button, h, live as moving, select } from "./dom.ts";
 import { addTrack } from "./session.ts";
 
 type Patch = { id: string; name: string; instrument: Instrument; fx: Fx[] };
@@ -22,12 +22,7 @@ function scope(track: Track) {
     const samples = new Float32Array(meter.fftSize);
     const g = c.getContext("2d")!;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "reduce";
-    let last = 0;
-    const draw = (time: number) => {
-      if (!c.isConnected) return;
-      requestAnimationFrame(draw);
-      if (time - last < (reduced ? 300 : 40)) return;
-      last = time;
+    moving(c, () => {
       meter.getFloatTimeDomainData(samples);
       let peak = 0;
       g.clearRect(0, 0, c.width, c.height);
@@ -40,8 +35,7 @@ function scope(track: Track) {
       g.lineWidth = 3;
       g.stroke();
       out.textContent = peak < 0.0001 ? "Silent" : (20 * Math.log10(peak)).toFixed(1) + " dBFS";
-    };
-    requestAnimationFrame(draw);
+    }, reduced ? 300 : 40);
   }
   return h("div", { class: "bench-scope" }, c, out);
 }

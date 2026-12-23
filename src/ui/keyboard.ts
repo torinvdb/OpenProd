@@ -1,6 +1,6 @@
 import { app } from "./app.ts";
 import { barAt, barLen, floorBar } from "../core/time.ts";
-import { button, h, icon, select } from "./dom.ts";
+import { button, fit, h, icon, live, select } from "./dom.ts";
 import { newClip, type Clip, type Note, type Placement, type Track } from "../core/project.ts";
 import { carve } from "./lanes.ts";
 import { drawRiver, endUserNote, isSounding, onVizNote, pushNote, viz } from "./viz.ts";
@@ -160,17 +160,11 @@ export function keyboardDock(): HTMLElement {
   // Notes from clips and live code light the keys too.
   const offViz = onVizNote(() => { if (!kb.isConnected) { offViz(); return; } paint(); });
   const river = h("canvas", { class: "kb-river" }) as HTMLCanvasElement;
-  const drawR = () => {
-    if (!river.isConnected) return;
-    const dpr = devicePixelRatio || 1, w = river.clientWidth, hh = river.clientHeight;
-    if (river.width !== Math.round(w * dpr) || river.height !== Math.round(hh * dpr)) { river.width = Math.round(w * dpr); river.height = Math.round(hh * dpr); }
-    const g = river.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, hh);
+  live(river, () => {
+    const { g, w, hh } = fit(river);
     const kr = kb.getBoundingClientRect();
     drawRiver(g, w, hh, lo, hi, octaves * 7 + 1, (p) => { const r = els.get(p)!.getBoundingClientRect(); return [r.left - kr.left, r.width]; });
-    requestAnimationFrame(drawR);
-  };
-  requestAnimationFrame(drawR);
+  });
 
   // Pointer play with glissando and multi-touch. Lower on the key plays louder.
   const byPointer = new Map<number, number>();

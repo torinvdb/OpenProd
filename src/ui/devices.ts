@@ -25,7 +25,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 export function deviceView(big = false): HTMLElement {
   const t = app.track;
   if (!t) return h("div", { class: "empty" }, "No track selected");
-  return h("div", { class: "devices" }, ...noteFxPanels(t), instrumentPanel(t, big), ...t.fx.map((f, i) => fxPanel(t, i)), addFx(t));
+  return h("div", { class: "devices" }, ...noteFxPanels(t), instrumentPanel(t, big), ...t.fx.map((_, i) => fxPanel(t, i)), addFx(t));
 }
 
 function panel(title: string, hue: number, body: Node[], tools: Node[] = [], glyph?: IconName) {

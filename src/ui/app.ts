@@ -5,6 +5,7 @@ import { Drums, Sampler } from "../core/instruments.ts";
 import { clipsOf, demoProject, findClip, type Clip, type Project, type Track } from "../core/project.ts";
 import { compile } from "../pattern/live.ts";
 import { Midi } from "../io/midi.ts";
+import { Outputs } from "../io/output.ts";
 import { library } from "../dj/library.ts";
 import { loadSample } from "../sounds/library.ts";
 import { ClipCache } from "../core/clip-cache.ts";
@@ -24,6 +25,7 @@ const UNREAD = "openprod-unread-code";
 class App {
   ctx!: AudioContext;
   engine!: Engine;
+  out!: Outputs;
   project: Project = demoProject();
   midi = new Midi();
   view: View = "session";
@@ -71,6 +73,8 @@ class App {
     this.ctx = new AudioContext({ latencyHint: "interactive" });
     await Promise.all(["./deck-processor.js", "./fx-processor.js", "./recorder-processor.js"].map((m) => this.ctx.audioWorklet.addModule(m)));
     this.engine = new Engine(this.ctx);
+    this.out = new Outputs(this.ctx, this.engine.master.out);
+    await this.out.refresh();
     this.engine.clipBuffer = (part, base, time, key) => this.clips.get(part, base, time, key);
     // A stretched or tuned clip that finishes while the song plays drops in at the next moment.
     this.clips.onReady = () => { if (!this.clips.working) { this.engine.resync(); this.render(); } };

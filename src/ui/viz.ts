@@ -1,5 +1,5 @@
 import { app } from "./app.ts";
-import { button, h, icon, select } from "./dom.ts";
+import { button, fit, h, icon, live, select } from "./dom.ts";
 import { tc } from "./theme.ts";
 
 // Note visuals: every note that sounds (clips, live code, keyboard, MIDI) lands here with its audio time.
@@ -162,21 +162,13 @@ function drawOrbit(g: CanvasRenderingContext2D, w: number, hh: number) {
 
 export function vizCanvas(cls = "viz-canvas", mode?: VizSettings["mode"]): HTMLCanvasElement {
   const c = h("canvas", { class: cls }) as HTMLCanvasElement;
-  const draw = () => {
-    if (!c.isConnected) return;
-    const dpr = devicePixelRatio || 1, w = c.clientWidth, hh = c.clientHeight;
-    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(hh * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr); }
-    const g = c.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, hh);
-    const m = mode ?? viz.mode;
+  live(c, () => {
+    const { g, w, hh } = fit(c), m = mode ?? viz.mode;
     if (m === "river") drawRiver(g, w, hh, 24, 96, 42);
     else if (m === "spectrum") drawSpectrum(g, w, hh);
     else if (m === "scope") drawScope(g, w, hh);
     else drawOrbit(g, w, hh);
-    requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
+  });
   return c;
 }
 
