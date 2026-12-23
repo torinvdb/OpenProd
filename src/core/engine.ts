@@ -179,7 +179,8 @@ export class Engine {
   }
 
   // Seconds from the time a note is scheduled to the time it leaves the master.
-  get delay() { return this.trackDelay + 2 * compDelay(this.ctx); } // the glue compressor and the limiter
+  get delay() { return this.trackDelay + this.masterDelay; }
+  get masterDelay() { return 2 * compDelay(this.ctx); } // the glue compressor and the limiter
 
   // Feeds each ducker from the track it listens to, before that track's fader, so a muted kick still ducks.
   private linkKeys() {

@@ -10,7 +10,8 @@ import { EXPORT_FORMATS, MIME, encodeAudio, extOf } from "../io/audio.ts";
 import { openHistory } from "./history.ts";
 import { audioIn, measureDelay, recPrefs, saveRecPrefs } from "./recording.ts";
 import { exportPref, setExportFormat } from "./master.ts";
-import { addBufferToLibrary } from "./dj.ts";
+import { addBufferToLibrary, openOutputs } from "./dj.ts";
+import { mainOutput } from "./djOutputs.ts";
 import { zip } from "../io/zip.ts";
 import { exportDawproject, importDawproject, type Stem } from "../io/dawproject.ts";
 import { readSmf, writeSmf } from "../io/smf.ts";
@@ -145,7 +146,7 @@ export function settingsPanel(onClose: () => void): HTMLElement {
     h("header", null, h("h2", null, "Connections"), button(icon("x"), onClose, { class: "ghost" })),
     h("section", null, h("h3", null, "Audio"),
       h("p", { class: "muted sm" }, `Sample rate ${app.ctx.sampleRate} Hz, output latency ${Math.round(((app.ctx.outputLatency || 0) + app.ctx.baseLatency) * 1000)} ms.`),
-      outputSelect()),
+      mainOutput(), button("Headphones and mixer outputs", () => { onClose(); void openOutputs(); }, { class: "sm" })),
     recordingSection(),
     h("section", null, h("h3", null, "MIDI"),
       !m.access ? button("Connect MIDI devices", async () => { await m.init(); if (m.error) toast(m.error, "error"); app.render(); }) : h("div", null,
@@ -157,24 +158,25 @@ export function settingsPanel(onClose: () => void): HTMLElement {
           : h("p", { class: "muted sm" }, "No MIDI outputs found."),
         h("div", { class: "glabel" }, "Controller mapping"),
         h("div", { class: "row gap" },
-          button(m.learning ? "Move a control on your device..." : "MIDI learn", () => {
+          button("MIDI learn", () => {
             onClose();
             toast("Click any knob, fader or button, then move a control on your device. Press Esc to finish.");
-            setLearnHook((id) => { m.learn(id); toast(`Now move a control for ${Controls.get(id)?.label ?? id}`); });
-            const done = (e: KeyboardEvent) => { if (e.key === "Escape") { setLearnHook(null); m.learn(null); document.removeEventListener("keydown", done); toast("MIDI learn off"); } };
+            const name = (id: string) => Controls.get(id)?.label ?? id;
+            setLearnHook((id) => { m.map.learn(id); toast(Controls.get(id)?.kind === "button" ? `Press and let go of the button for ${name(id)}` : `Now move the knob or fader for ${name(id)}`); });
+            m.map.onLearned = (b) => toast(`${name(b.control)} is mapped. Click the next control, or press Esc to finish.`);
+            const done = (e: KeyboardEvent) => { if (e.key === "Escape") { setLearnHook(null); m.map.learn(null); document.removeEventListener("keydown", done); toast("MIDI learn off"); } };
             document.addEventListener("keydown", done);
           }),
           button("Import Mixxx mapping", async () => {
             const [f] = await pickFile(".xml");
             if (!f) return;
             const r = importMixxxMapping(await f.text());
-            m.bindings.push(...r.bindings);
-            m.save();
+            m.map.add(r.bindings);
             toast(`${r.name}: ${r.bindings.length} controls mapped${r.skipped ? `, ${r.skipped} scripted controls skipped` : ""}`);
             app.render();
           }),
-          m.bindings.length ? button(`Clear ${m.bindings.length} bindings`, () => { m.bindings = []; m.save(); app.render(); }, { class: "ghost" }) : null),
-        h("p", { class: "muted sm" }, "Mixxx mappings use the same control names as OpenProd's DJ decks, so the plain controls of most of its 300+ mappings work. Script-driven jog wheels and LEDs need MIDI learn for now."))),
+          m.map.bindings.length ? button(`Clear ${m.map.bindings.length} bindings`, () => m.map.clear(), { class: "ghost" }) : null),
+        h("p", { class: "muted sm" }, "Mixxx mappings use the same control names as OpenProd's DJ decks, so the plain controls of most of its 300+ mappings work. Script-driven jog wheels do not. Buttons you map light up on controllers that take their own message back."))),
     h("section", null, h("h3", null, "OSC bridge"),
       h("p", { class: "muted sm" }, "Run ", h("code", null, "npx openprod bridge"), " to talk to TouchOSC, Max, Pure Data, TouchDesigner, Resolume and other OSC apps. Send /openprod/control/<control> <0..1> to move anything."),
       h("div", { class: "row gap" },
@@ -206,14 +208,4 @@ function recordingSection() {
         app.render();
       }, { class: "sm" }),
       recPrefs.measured !== null ? button("Use the reported delay", () => { recPrefs.measured = null; saveRecPrefs(); app.render(); }, { class: "sm ghost" }) : null));
-}
-
-function outputSelect() {
-  const ctx = app.ctx as AudioContext & { setSinkId?: (id: string) => Promise<void>; sinkId?: string };
-  if (!ctx.setSinkId) return h("p", { class: "muted sm" }, "This browser plays through the system default output.");
-  const s = select("", [["", "System default output"]], async (v) => { await ctx.setSinkId!(v).catch(() => toast("Could not switch output", "error")); });
-  navigator.mediaDevices?.enumerateDevices().then((ds) => {
-    for (const d of ds.filter((x) => x.kind === "audiooutput" && x.deviceId !== "default")) s.append(h("option", { value: d.deviceId, selected: d.deviceId === ctx.sinkId }, d.label || "Output device"));
-  });
-  return h("label", null, "Output ", s);
 }

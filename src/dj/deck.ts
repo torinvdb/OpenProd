@@ -1,9 +1,11 @@
-import type { Cue, DjTrack } from "./library.ts";
+import type { DjTrack } from "./library.ts";
 import { dbToGain } from "../core/util.ts";
 
 export type DeckEq = { low: number; mid: number; high: number }; // dB, -26 = kill
 export type DeckFx = "echo" | "reverb" | "flanger" | "phaser" | "gate" | "crush";
 export const DECK_FX: [DeckFx, string][] = [["echo", "Echo"], ["reverb", "Reverb"], ["flanger", "Flanger"], ["phaser", "Phaser"], ["gate", "Gate"], ["crush", "Crush"]];
+
+export const DECKS = ["A", "B", "C", "D"];
 
 // One DJ deck: worklet player, trim, 3-band EQ, filter, channel fader and cue send.
 export class Deck {
@@ -22,6 +24,8 @@ export class Deck {
   fxOn = false;
   private fxNodes: AudioNode[] = [];
   private fxSources: AudioScheduledSourceNode[] = [];
+  private fxTimes: ((sec: number) => void)[] = []; // sets the parts of the effect that follow the tempo
+  private mixed = false;
   syncLock = false;
   private posAt = 0; // audio clock time of the last position report
   private posRate = 0;
@@ -36,13 +40,17 @@ export class Deck {
   pitchRange = 0.08;
   keylock = true;
   quantize = true;
+  level = 1; // channel fader, 0..1
+  cue = false; // sent to the headphones
+  side: "left" | "center" | "right"; // of the crossfader; the center is not affected by it
   loop: [number, number] | null = null;
   cuePoint = 0;
   private cueHeld = false;
   onUpdate: (() => void) | null = null;
   onCuesChanged: ((t: DjTrack) => void) | null = null;
 
-  constructor(public ctx: AudioContext, out: AudioNode, cueBus: AudioNode, public index: number) {
+  constructor(public ctx: AudioContext, private out: AudioNode, cueBus: AudioNode, public index: number) {
+    this.side = index % 2 ? "right" : "left";
     this.node = new AudioWorkletNode(ctx, "deck-processor", { numberOfInputs: 0, outputChannelCount: [2] });
     this.trim = ctx.createGain();
     this.low = ctx.createBiquadFilter(); this.low.type = "lowshelf"; this.low.frequency.value = 220;
@@ -61,7 +69,8 @@ export class Deck {
     this.lp.connect(this.fxDry).connect(this.fxOut);
     this.lp.connect(this.fxIn);
     this.fxWet.connect(this.fxOut);
-    this.fxOut.connect(this.fader).connect(this.xf).connect(out);
+    this.fxOut.connect(this.fader).connect(this.xf);
+    this.toMix(true);
     this.fxOut.connect(this.meter);
     this.fxOut.connect(this.cueSend).connect(cueBus);
     this.buildFx();
@@ -74,6 +83,13 @@ export class Deck {
       if (this.playing && e.data.ended && !this.cueHeld) { this.playing = false; this.onUpdate?.(); }
     };
     this.send({ type: "keylock", on: this.keylock });
+  }
+
+  // Into the mix on screen, or not when a hardware mixer does the mixing.
+  toMix(on: boolean) {
+    if (on === this.mixed) return;
+    this.mixed = on;
+    if (on) this.xf.connect(this.out); else this.xf.disconnect(this.out);
   }
 
   private send(m: Record<string, unknown>) {
@@ -92,6 +108,7 @@ export class Deck {
     this.pos = 0; this.playing = false; this.loop = null;
     this.cuePoint = track.cues.find((c) => c.n === -1)?.sec ?? track.firstBeat;
     this.seek(this.cuePoint);
+    this.setRate(this.rate); // the effects follow the new tempo
     this.onUpdate?.();
   }
 
@@ -112,15 +129,19 @@ export class Deck {
   play() { if (!this.track) return; this.playing = true; this.send({ type: "play" }); this.onUpdate?.(); }
   pause() { this.playing = false; this.send({ type: "pause" }); this.onUpdate?.(); }
   toggle() { this.playing ? this.pause() : this.play(); }
-  seek(sec: number) { this.pos = sec; this.send({ type: "seek", sec }); }
+  seek(sec: number) { this.pos = sec; this.posAt = this.ctx.currentTime; this.send({ type: "seek", sec }); }
 
-  setRate(r: number, quiet = false) { this.rate = r; this.send({ type: "rate", rate: r }); if (!quiet) this.onUpdate?.(); }
-  // Short tempo offset for phase correction; the deck returns to its rate on the next call with 0.
+  setRate(r: number) {
+    this.rate = r;
+    this.send({ type: "rate", rate: r });
+    for (const f of this.fxTimes) f(this.fxSec);
+  }
+  // Short tempo offset, for a nudge or phase correction. The deck returns to its rate on the next call with 0.
   bend(amount: number) { this.send({ type: "rate", rate: this.rate * (1 + amount) }); }
-  setPitchFader(v: number) { this.setRate(1 + v * this.pitchRange); } // v in -1..1
+  // Tempo fader, -1..1 across the pitch range.
+  get pitch() { return Math.min(1, Math.max(-1, (this.rate - 1) / this.pitchRange)); }
+  set pitch(v: number) { this.setRate(1 + v * this.pitchRange); }
   setKeylock(on: boolean) { this.keylock = on; this.send({ type: "keylock", on }); this.onUpdate?.(); }
-  nudge(amount: number) { this.send({ type: "rate", rate: this.rate * (1 + amount) }); }
-  endNudge() { this.send({ type: "rate", rate: this.rate }); }
   scratch(rate: number | null) { this.send({ type: "scratch", rate }); }
 
   // CDJ style cue: paused press sets and previews, playing press returns and stops.
@@ -169,14 +190,14 @@ export class Deck {
 
   beatloop(beats: number | null) {
     if (beats === null || !this.track) { this.loop = null; this.send({ type: "loop", loop: null }); this.onUpdate?.(); return; }
-    const a = this.snap(this.pos);
+    const a = this.snap(this.posNow());
     this.loop = [a, a + beats * this.beatLen];
     this.send({ type: "loop", loop: this.loop });
     this.onUpdate?.();
   }
 
   beatjump(beats: number) {
-    this.seek(Math.max(0, this.pos + beats * this.beatLen));
+    this.seek(Math.max(0, this.posNow() + beats * this.beatLen));
     if (this.loop) {
       const d = beats * this.beatLen;
       this.loop = [this.loop[0] + d, this.loop[1] + d];
@@ -206,7 +227,7 @@ export class Deck {
       let d = targetPhase - this.phase();
       if (d > 0.5) d -= 1;
       if (d < -0.5) d += 1;
-      this.seek(this.pos + d * this.beatLen);
+      this.seek(this.posNow() + d * this.beatLen);
     }
   }
 
@@ -225,24 +246,30 @@ export class Deck {
   }
 
   // ---------- effect unit ----------
+  private get fxSec() { return Math.max(0.01, (this.beatLen / (this.rate || 1)) * this.fxBeats); }
+
   private buildFx() {
     const ctx = this.ctx;
     for (const s of this.fxSources) try { s.stop(); } catch { /* not started */ }
     for (const n of this.fxNodes) n.disconnect();
     this.fxIn.disconnect();
-    this.fxNodes = []; this.fxSources = [];
-    const beat = this.beatLen / (this.rate || 1);
-    const sec = Math.max(0.01, beat * this.fxBeats);
+    this.fxNodes = []; this.fxSources = []; this.fxTimes = [];
+    // Beat-synced parts are set now and again whenever the tempo moves.
+    const timed = (p: AudioParam, at: (sec: number) => number) => {
+      p.value = at(this.fxSec);
+      this.fxTimes.push((sec) => p.setTargetAtTime(at(sec), ctx.currentTime, 0.02));
+    };
     const keep = <T extends AudioNode>(n: T) => { this.fxNodes.push(n); return n; };
-    const lfo = (hz: number, depth: number, target: AudioParam, shape: OscillatorType = "sine") => {
-      const o = ctx.createOscillator(); o.type = shape; o.frequency.value = hz;
+    const lfo = (hz: (sec: number) => number, depth: number, target: AudioParam, shape: OscillatorType = "sine") => {
+      const o = ctx.createOscillator(); o.type = shape; timed(o.frequency, hz);
       const g = keep(ctx.createGain()); g.gain.value = depth;
       o.connect(g).connect(target); o.start(); this.fxSources.push(o); keep(o);
     };
+    const sweep = (sec: number) => 1 / Math.max(0.05, sec * 4);
     const a = this.fxAmount;
     switch (this.fx) {
       case "echo": {
-        const d = keep(ctx.createDelay(4)); d.delayTime.value = Math.min(4, sec);
+        const d = keep(ctx.createDelay(4)); timed(d.delayTime, (sec) => Math.min(4, sec));
         const fb = keep(ctx.createGain()); fb.gain.value = 0.35 + a * 0.4;
         const tone = keep(ctx.createBiquadFilter()); tone.type = "bandpass"; tone.frequency.value = 1800; tone.Q.value = 0.4;
         this.fxIn.connect(d); d.connect(tone).connect(fb).connect(d); tone.connect(this.fxWet);
@@ -257,14 +284,14 @@ export class Deck {
         const d = keep(ctx.createDelay(0.05)); d.delayTime.value = 0.004;
         const fb = keep(ctx.createGain()); fb.gain.value = 0.6;
         this.fxIn.connect(d); d.connect(fb).connect(d); d.connect(this.fxWet);
-        lfo(1 / Math.max(0.05, sec * 4), 0.0032, d.delayTime, "triangle");
+        lfo(sweep, 0.0032, d.delayTime, "triangle");
         break;
       }
       case "phaser": {
         let last: AudioNode = this.fxIn;
         for (let k = 0; k < 4; k++) {
           const f = keep(ctx.createBiquadFilter()); f.type = "allpass"; f.frequency.value = 700; f.Q.value = 0.6;
-          lfo(1 / Math.max(0.05, sec * 4), 600, f.frequency);
+          lfo(sweep, 600, f.frequency);
           last = last.connect(f);
         }
         last.connect(this.fxWet);
@@ -273,7 +300,7 @@ export class Deck {
       case "gate": {
         // Trance gate: the wet path replaces the dry one and is chopped on the beat.
         const g = keep(ctx.createGain()); g.gain.value = 0.5;
-        lfo(1 / sec, 0.5, g.gain, "square");
+        lfo((sec) => 1 / sec, 0.5, g.gain, "square");
         this.fxIn.connect(g).connect(this.fxWet);
         break;
       }
@@ -307,16 +334,11 @@ export class Deck {
     if (rebuild) this.buildFx(); else this.applyFxMix();
   }
 
-  // Beat-synced effects follow the tempo.
-  retimeFx() { if (this.fx === "echo" || this.fx === "flanger" || this.fx === "phaser" || this.fx === "gate") this.buildFx(); }
-
   setFilterQ(q: number) { this.hp.Q.value = q; this.lp.Q.value = q; }
 
   setTrim(db: number) { this.trim.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, 0.01); }
-  setFader(v: number) { this.fader.gain.setTargetAtTime(v * v, this.ctx.currentTime, 0.01); }
-  setCue(on: boolean) { this.cueSend.gain.value = on ? 1 : 0; }
-
-  cues(): Cue[] { return this.track?.cues ?? []; }
+  setFader(v: number) { this.level = v; this.fader.gain.setTargetAtTime(v * v, this.ctx.currentTime, 0.01); }
+  setCue(on: boolean) { this.cue = on; this.cueSend.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.005); }
 }
 
 function impulse(ctx: BaseAudioContext, sec: number) {

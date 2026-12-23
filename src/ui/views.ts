@@ -8,5 +8,5 @@ export const VIEW_INFO: Record<View, { label: string; icon: IconName; group: str
   code: { label: "Code", icon: "code", group: "Make", about: "Write patterns as code" },
   mix: { label: "Mixer", icon: "mixer", group: "Finish", about: "Balance tracks, effects and sends" },
   master: { label: "Master", icon: "master", group: "Finish", about: "Make the finished song loud and even" },
-  dj: { label: "DJ", icon: "disc", group: "Perform", about: "Mix finished songs on two decks" },
+  dj: { label: "DJ", icon: "disc", group: "Perform", about: "Mix finished songs on two or four decks" },
 };

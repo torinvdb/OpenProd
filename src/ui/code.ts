@@ -2,7 +2,7 @@ import { barLen } from "../core/time.ts";
 import { needle } from "../record.ts";
 import { app } from "./app.ts";
 import { tc } from "./theme.ts";
-import { button, h, icon, select } from "./dom.ts";
+import { button, fit, h, icon, live, select } from "./dom.ts";
 import { addTrack } from "./session.ts";
 import { defaultDrums, defaultSynth, type Track } from "../core/project.ts";
 import { parseNote } from "../core/util.ts";
@@ -122,14 +122,9 @@ export function codeView(): HTMLElement {
 }
 
 function drawPattern(c: HTMLCanvasElement, t: Track) {
-  const draw = () => {
-    if (!c.isConnected) return;
+  live(c, () => {
     const pat = app.engine.patterns.get(t.id);
-    const dpr = devicePixelRatio || 1, w = c.clientWidth, hh = c.clientHeight;
-    if (c.width !== w * dpr) { c.width = w * dpr; c.height = hh * dpr; }
-    const g = c.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, hh);
+    const { g, w, hh } = fit(c);
     const now = app.engine.playing ? app.engine.beat / barLen(app.project.sig) : 0;
     const from = Math.floor(now), span = 2;
     g.fillStyle = tc("bg3");
@@ -150,7 +145,5 @@ function drawPattern(c: HTMLCanvasElement, t: Track) {
     }
     g.fillStyle = tc("text");
     g.fillRect(((now - from) / span) * w, 0, 2, hh);
-    requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
+  });
 }

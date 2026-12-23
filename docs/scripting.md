@@ -73,7 +73,7 @@ const bytes = A.encode(b, "flac24");
 
 ## DJ
 
-`openprodApi.dj` drives the decks. Decks are `0` (A) and `1` (B).
+`openprodApi.dj` drives the decks. Decks are `0` (A) to `3` (D).
 
 | Call | What it does |
 | --- | --- |
@@ -81,15 +81,17 @@ const bytes = A.encode(b, "flac24");
 | `importFiles(files)` | Import local files serially. The promise waits for playback to stop before processing queued files. |
 | `addBuffer(buffer, title, artist?)` | Add rendered audio to the library |
 | `newPlaylist(name, ids?)` | Create a playlist |
+| `decks(2 \| 4)` | Use two or four decks. Loading deck 2 or 3 turns on four |
 | `load(deck, titleOrId)` | Load a track |
 | `play(deck)`, `pause(deck)` | Transport (play uses auto sync) |
 | `seekBeat(deck, beat)` | Jump to a beat of the grid |
 | `sync(deck, on)`, `master(deck)` | Sync lock and master deck |
 | `xfader(0..1)`, `fader(deck, 0..1)` | Crossfader and channel fader |
+| `side(deck, "left" \| "center" \| "right")` | Crossfader side, with four decks |
 | `eq(deck, "low" \| "mid" \| "high", dB)` | EQ, -26 dB is a kill |
 | `filter(deck, -1..1)` | One-knob filter |
 | `hotcue(deck, n)` | Set or jump to hot cue n (from 0) |
-| `automix(bars, targetBeat?)` | Blend into the other deck from the next phrase. The CLI supplies an absolute outgoing beat for the outro. |
+| `automix(bars, targetBeat?)` | Blend into a loaded deck on the other side of the crossfader from the next phrase. The CLI supplies an absolute outgoing beat for the outro. |
 | `mixing` | Current auto mix state, or `null` |
 | `state()` | Deck track, playing, BPM, sync, beat and `launch`. During auto mix, wait for the incoming worklet acknowledgment before comparing positions. Its `scheduled` and `actual` values are audio frames. |
 | `record(on)` | Start or stop the mix recorder. Returns the last recording |

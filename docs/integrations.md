@@ -26,11 +26,13 @@ Set **Music folder** to where the files live on your computer before exporting, 
 
 ## DJ controllers and MIDI hardware
 
-- **MIDI learn.** Connections > MIDI learn, click any knob, fader or button, move a control on your device. Bindings are saved in the browser.
-- **Mixxx mappings.** Connections > Import Mixxx mapping and pick a `.midi.xml` file. OpenProd's DJ controls use Mixxx's names (`[Channel1].play`, `[Channel1].cue_default`, `[EqualizerRack1_[Channel1]_Effect1].parameter1`, `[Master].crossfader` and so on), so the plain controls in most of Mixxx's 300+ mappings work as they are. Controls that Mixxx drives from JavaScript (jog wheels on many controllers, LEDs, shift layers) are skipped and can be learned instead.
+- **MIDI learn.** Connections > MIDI learn, click any knob, fader or button, move a control on your device. Press and let go of a button; move a knob or fader a little. Bindings are saved in the browser. Learning a control again replaces its old binding.
+- **What it reads.** Notes, control changes, pitch bend, 14-bit faders and endless knobs. Buttons that send on and off by turns, like CUE on many DJ mixers, are recognized. Mapped buttons light up on controllers that take their own message back.
+- **Mixer audio.** MIDI only carries the controls. To send sound to a mixer or its headphones, see [Headphones and hardware mixers](dj.md#headphones-and-hardware-mixers).
+- **Mixxx mappings.** Connections > Import Mixxx mapping and pick a `.midi.xml` file. OpenProd's DJ controls use Mixxx's names (`[Channel1].play`, `[Channel1].cue_default`, `[EqualizerRack1_[Channel1]_Effect1].parameter1`, `[Master].crossfader` and so on), so the plain controls in most of Mixxx's 300+ mappings work as they are. `[Channel3]` and `[Channel4]` are decks C and D and work once four decks are on. Controls that Mixxx drives from JavaScript (jog wheels on many controllers, LEDs, shift layers) are skipped and can be learned instead.
 - **Hardware synths and drum machines.** MIDI out tracks play them; MIDI clock out keeps them in time.
 - **Keyboards and pads.** MIDI notes play the selected track with velocity and are held until note off. Sustain pedal (CC 64) and all notes off (CC 123) work. With Record on in the keyboard panel, what you play is written into the playing clip.
-- **DJ control ids.** Besides the Mixxx names, decks answer to `sync_enabled` (sync lock), `sync_leader` (master deck), `hotcue_N_clear`, `fx_toggle` and `[EffectRack1_EffectUnitN].mix`, so controller mappings can reach the new sync and effect features.
+- **DJ control ids.** Besides the Mixxx names, decks answer to `sync_enabled` (sync lock), `sync_leader` (master deck), `quantize` (snap), `hotcue_N_clear`, `fx_toggle`, `orientation_left`, `orientation_center`, `orientation_right` (crossfader side, with four decks) and `[EffectRack1_EffectUnitN].mix`, so controller mappings can reach the new sync and effect features.
 
 ## OSC
 

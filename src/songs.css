@@ -4,7 +4,7 @@
 .song-title { font-weight:600; background:transparent; color:var(--text); cursor:pointer; border:0; max-width:260px; }
 .song-title:hover { text-decoration:underline; }
 .save-state { color:var(--muted); white-space:nowrap; font-size:12px; }
-.song-dialog { padding:20px; width:min(440px,96vw); color:var(--text); background:var(--bg1); border:1px solid var(--line2); border-radius:14px; }
+.song-dialog { padding:20px; width:min(440px,96vw); color:var(--text); background:var(--bg1-s,var(--bg1)); border:1px solid var(--line2); border-radius:14px; }
 .song-dialog::backdrop { background:#010911ad; }
 .song-line { justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; }
 .song-dialog h2 { font-size:18px; margin:0; }

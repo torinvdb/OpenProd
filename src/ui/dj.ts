@@ -1,23 +1,23 @@
 import { localSession } from "../dj/adapter.ts";
 import { mediaInfo } from "../dj/metadata.ts";
 import { keyName } from "../dj/analysis.ts";
-import type { DeckEq } from "../dj/deck.ts";
 import { bassTrade, nextPhrase } from "../dj/transition.ts";
 import { readRender, importedKey } from "../io/render-info.ts";
 import { app } from "./app.ts";
-import { button, download, fader, h, icon, knob, peakDb, pickFile, select, toast } from "./dom.ts";
+import { button, download, fader, fit, h, icon, knob, live, paint, peakDb, pickFile, select, toast } from "./dom.ts";
 import { ask } from "./menu.ts";
 import { meter } from "./mixer.ts";
-import { DECK_FX, Deck, crossfade, type DeckFx } from "../dj/deck.ts";
+import { DECKS, DECK_FX, Deck, crossfade, type DeckEq } from "../dj/deck.ts";
+import { djOut } from "./djOutputs.ts";
 import { pathKey, matchCollection, fromRekordboxXml, library, toM3u, toRekordboxXml, toTraktorNml, type DjTrack, type Playlist } from "../dj/library.ts";
 import { relPath, AUDIO_EXT, canPickFolder, pickFolder, readFolder, scanFiles, usbFiles, writeTo, zipOf } from "../dj/usb.ts";
-import { decodeFile } from "../io/audio.ts";
 import { Recorder } from "../core/recorder.ts";
+import { syncRecords } from "../motion.ts";
 import { needle } from "../record.ts";
-import { MIME, encodeAudio, extOf } from "../io/audio.ts";
+import { MIME, decodeFile, encodeAudio, extOf } from "../io/audio.ts";
 import { exportPref } from "./master.ts";
 import { uid } from "../core/project.ts";
-import { a11y, cueColor, tc } from "./theme.ts";
+import { a11y, cueColor, deckColors, tc, textOn } from "./theme.ts";
 import { loadSample } from "../sounds/library.ts";
 import { Controls } from "../core/controls.ts";
 
@@ -25,20 +25,17 @@ type Wave = { low: Uint8Array; mid: Uint8Array; high: Uint8Array };
 
 // DJ state lives outside the view so decks keep playing while you switch views.
 const dj = {
-  decks: [] as Deck[],
+  decks: [] as Deck[], // the ones in use, two or four
+  made: [] as Deck[], // C and D are made when they are first needed
   waves: new Map<string, Wave>(),
   tracks: [] as DjTrack[],
   xfader: 0.5,
   curve: "smooth" as "smooth" | "cut",
-  cueBus: null as GainNode | null,
-  cueMode: "off" as "off" | "device" | "split",
-  cueDevice: "",
-  cueEl: null as HTMLAudioElement | null,
   folder: localStorage.getItem("openprod-music-folder") ?? "/Users/me/Music",
   ready: false,
-  eq: [{ low: 0, mid: 0, high: 0 }, { low: 0, mid: 0, high: 0 }],
-  filter: [0, 0],
-  trim: [0, 0],
+  eq: DECKS.map((): DeckEq => ({ low: 0, mid: 0, high: 0 })),
+  filter: DECKS.map(() => 0),
+  trim: DECKS.map(() => 0),
   worker: null as Worker | null,
   libFilter: "all" as string, // "all" | "key" | "recent" | playlist id
   playlists: [] as Playlist[],
@@ -49,9 +46,9 @@ const dj = {
   padQ: true,
   master: null as number | null, // deck the others follow; null = whichever is playing
   autoSync: localStorage.getItem("openprod-autosync") !== "0",
-  delMode: [false, false],
-  filterQ: [1.2, 1.2],
-  automix: null as null | { from: number; to: number; bars: number; phase: "wait" | "mix"; startAt: number; eqFrom: number; eqTo: DeckEq; filterFrom: number; x0: number; armed: boolean },
+  delMode: DECKS.map(() => false),
+  filterQ: DECKS.map(() => 1.2),
+  automix: null as null | { from: number; to: number; bars: number; phase: "wait" | "mix"; startAt: number; eqFrom: number; eqTo: DeckEq; filterFrom: number; end: 0 | 1; x0: number; armed: boolean },
   automixBars: 16,
   rec: null as Recorder | null,
   lastMix: null as AudioBuffer | null,
@@ -61,19 +58,12 @@ const dj = {
 async function setup() {
   if (dj.ready) return;
   dj.ready = true;
-  const ctx = app.ctx;
-  dj.cueBus = ctx.createGain();
-  dj.decks = [0, 1].map((i) => {
-    const d = new Deck(ctx, app.engine.djBus, dj.cueBus!, i);
-    d.onUpdate = () => app.render();
-    d.onCuesChanged = (t) => { library.put(t); };
-    return d;
-  });
+  djOut.setup();
+  registerControls();
+  useDecks(localStorage.getItem("openprod-decks") === "4" ? 4 : 2);
   setInterval(syncTick, 40);
   // For scripting from the console, like window.openprod.
   (window as unknown as { openprodDj: typeof dj }).openprodDj = dj;
-  applyXfader();
-  registerControllerTargets();
   dj.tracks = (await library.all()).sort((a, b) => b.added - a.added);
   dj.playlists = await library.playlists();
   dj.worker = new Worker(new URL("../dj/analyze.worker.ts", import.meta.url), { type: "module" });
@@ -81,46 +71,172 @@ async function setup() {
   app.render();
 }
 
-// Deck functions stay reachable for MIDI and OSC even while another view is on screen.
-let pending = 0;
-Controls.onChange((id) => {
-  if (app.view !== "dj" || !/^\[(Channel|Equalizer|QuickEffect|Master)/.test(id) || pending) return;
-  pending = requestAnimationFrame(() => { pending = 0; app.render(); });
-});
+// Two or four decks. The extra two cost no processing until somebody asks for them.
+function useDecks(n: 2 | 4) {
+  if (dj.decks.slice(n).some((d) => d.playing)) return toast("Stop decks C and D first", "error");
+  while (dj.made.length < n) {
+    const d = new Deck(app.ctx, app.engine.djBus, djOut.cue, dj.made.length);
+    d.onUpdate = refresh;
+    d.onCuesChanged = (t) => { library.put(t); };
+    dj.made.push(d);
+    deckControls(d);
+  }
+  dj.decks = dj.made.slice(0, n);
+  // The switches for the crossfader sides are only there with four decks.
+  if (n === 2) dj.decks.forEach((d, i) => { d.side = i ? "right" : "left"; });
+  for (const d of dj.made.slice(n)) d.setCue(false);
+  if (dj.master !== null && dj.master >= n) dj.master = null;
+  if (dj.automix && Math.max(dj.automix.from, dj.automix.to) >= n) stopAutomix();
+  localStorage.setItem("openprod-decks", String(n));
+  djOut.use(dj.decks);
+  applyXfader();
+}
 
-function registerControllerTargets() {
-  const R = Controls.registerBase;
-  dj.pads.forEach((id, n) => R(`[Sampler${n + 1}].start_play`, { kind: "button", set: (v) => { if (v > 0) firePad(dj.pads[n] ?? id); } }));
-  R("[Master].crossfader", { kind: "knob", set: (v) => { dj.xfader = v; applyXfader(); } });
-  dj.decks.forEach((d, i) => {
+// ---------- controls ----------
+// Each knob and fader is defined once. The widget on screen, MIDI, OSC and the scripting API all go through it,
+// also while another view is open.
+type Param = { label: string; min: number; max: number; def: number; bipolar?: boolean; flip?: boolean; fmt?: (v: number) => string; get(): number; set(v: number): void; locked?(): boolean };
+const params = new Map<string, Param>();
+const shown = new Map<string, (v: number) => void>(); // moves the widget on screen
+const stale = new Set<string>(); // moved since the last frame
+
+// A controller's centre is the default, also when the range is lopsided like the EQ's.
+const norm = (p: Param, v: number) => !p.bipolar ? (v - p.min) / (p.max - p.min) : v < p.def ? (0.5 * (v - p.min)) / (p.def - p.min) : 0.5 + (0.5 * (v - p.def)) / (p.max - p.def);
+const denorm = (p: Param, n: number) => !p.bipolar ? p.min + n * (p.max - p.min) : n < 0.5 ? p.min + n * 2 * (p.def - p.min) : p.def + (n - 0.5) * 2 * (p.max - p.def);
+
+function move(id: string, v: number) { params.get(id)!.set(v); stale.add(id); }
+function param(id: string, p: Param) {
+  params.set(id, p);
+  Controls.registerBase(id, { kind: "knob", label: p.label, get: () => norm(p, p.get()), set: (n) => { if (!p.locked?.()) move(id, denorm(p, n)); } });
+}
+const dial = (id: string, label: string) => {
+  const p = params.get(id)!;
+  return knob({ ...p, label, size: "s", value: p.get(), id, learnOnly: true, sync: (f) => shown.set(id, f), onInput: p.set });
+};
+const slide = (id: string, vertical = true) => {
+  const p = params.get(id)!, k = p.flip ? -1 : 1;
+  return fader({ ...p, value: k * p.get(), id, learnOnly: true, vertical, sync: (f) => shown.set(id, (v) => f(k * v)), onInput: (v) => p.set(k * v) });
+};
+
+const eqId = (i: number, band: keyof DeckEq) => `[EqualizerRack1_[Channel${i + 1}]_Effect1].parameter${{ low: 1, mid: 2, high: 3 }[band]}`;
+const filterId = (i: number) => `[QuickEffectRack1_[Channel${i + 1}]].super1`;
+const fxId = (i: number) => `[EffectRack1_EffectUnit${i + 1}].mix`;
+
+const btn = (id: string, label: string, f: () => void) => Controls.registerBase(id, { kind: "button", label, set: (v) => { if (v > 0) f(); } });
+const percent = (v: number) => `${Math.round(v * 100)}`;
+
+function registerControls() {
+  dj.pads.forEach((id, n) => btn(`[Sampler${n + 1}].start_play`, `Pad ${n + 1}`, () => firePad(id)));
+  param("[Master].crossfader", { label: "Crossfader", min: 0, max: 1, def: 0.5, get: () => dj.xfader, set: (v) => { dj.xfader = v; applyXfader(); } });
+  param("[Master].headMix", { label: "Headphone mix", min: 0, max: 1, def: 0, fmt: (v) => (v < 0.01 ? "cue" : v > 0.99 ? "main" : percent(v)), get: () => djOut.mix, set: (v) => { djOut.mix = v; } });
+  param("[Master].headGain", { label: "Headphone level", min: 0, max: 1, def: 0.8, fmt: percent, get: () => djOut.level, set: (v) => { djOut.level = v; } });
+}
+
+function deckControls(d: Deck) {
+  const i = d.index, g = `[Channel${i + 1}]`, name = `deck ${DECKS[i]}`, one = (v: number) => v.toFixed(1);
+  const hidden = () => !dj.decks.includes(d);
+  // A deck that is not on screen must not start from the controller.
+  const btn = (id: string, label: string, f: () => void, up?: () => void) => Controls.registerBase(id, { kind: "button", hold: !!up, label: `${label} ${name}`, set: (v) => { if (hidden()) return; if (v > 0) f(); else up?.(); } });
+  const own = (id: string, p: Param) => param(id, { ...p, label: `${p.label} ${name}`, locked: () => hidden() || !!p.locked?.() });
+  btn(`${g}.play`, "Play", () => playDeck(d));
+  btn(`${g}.cue_default`, "Cue", () => d.cueDown(), () => d.cueUp());
+  btn(`${g}.beatsync`, "Beat sync", () => syncDeck(d));
+  btn(`${g}.sync_enabled`, "Sync", () => toggleSync(d));
+  btn(`${g}.sync_leader`, "Master", () => setMaster(i));
+  btn(`${g}.keylock`, "Key lock", () => d.setKeylock(!d.keylock));
+  btn(`${g}.quantize`, "Snap", () => { d.quantize = !d.quantize; refresh(); });
+  btn(`${g}.pfl`, "Headphones", () => { if (toggleCue(d)) toast("Headphones are not set up yet. Open the headphone setup under the crossfader."); });
+  btn(`${g}.fx_toggle`, "Effect", () => { d.setFx({ on: !d.fxOn, amount: d.fxAmount || 0.5 }); refresh(); });
+  for (let n = 1; n <= 8; n++) {
+    btn(`${g}.hotcue_${n}_activate`, `Hot cue ${n}`, () => d.hotcue(n - 1));
+    btn(`${g}.hotcue_${n}_clear`, `Clear hot cue ${n}`, () => d.hotcue(n - 1, true));
+  }
+  for (const b of LOOPS) btn(`${g}.beatloop_${b}_toggle`, `${b} beat loop`, () => d.beatloop(loopOn(d, b) ? null : b));
+  btn(`${g}.beatjump_4_forward`, "Jump forward", () => d.beatjump(4));
+  btn(`${g}.beatjump_4_backward`, "Jump back", () => d.beatjump(-4));
+  own(`${g}.volume`, { label: "Fader", min: 0, max: 1, def: 1, get: () => d.level, set: (v) => d.setFader(v) });
+  // While SYNC is on the master deck sets the tempo, and a resting hardware fader must not break the lock.
+  own(`${g}.rate`, { label: "Tempo", min: -1, max: 1, def: 0, bipolar: true, flip: true, get: () => d.pitch, set: (v) => { if (d.syncLock) toggleSync(d); d.pitch = v; }, locked: () => d.syncLock });
+  own(`${g}.pregain`, { label: "Gain", min: -12, max: 12, def: 0, bipolar: true, fmt: one, get: () => dj.trim[i], set: (v) => { dj.trim[i] = v; d.setTrim(v); } });
+  for (const band of ["low", "mid", "high"] as const) own(eqId(i, band), { label: `EQ ${band}`, min: -26, max: 6, def: 0, bipolar: true, fmt: (v) => (v <= -25.5 ? "kill" : one(v)), get: () => dj.eq[i][band], set: (v) => { dj.eq[i][band] = v; d.setEq(dj.eq[i]); } });
+  own(filterId(i), { label: "Filter", min: -1, max: 1, def: 0, bipolar: true, fmt: (v) => (Math.abs(v) < 0.02 ? "off" : v < 0 ? "LP" : "HP"), get: () => dj.filter[i], set: (v) => { dj.filter[i] = v; d.setFilter(v); } });
+  own(fxId(i), { label: "Effect amount", min: 0, max: 1, def: 0, fmt: percent, get: () => d.fxAmount, set: (v) => { const was = d.fxOn; d.setFx({ amount: v, on: v > 0.01 }); if (was !== d.fxOn) refresh(); } });
+  for (const [side, label] of SIDES) btn(`${g}.orientation_${side}`, `Crossfader ${label}`, () => { if (dj.decks.length > 2) setSide(d, side); });
+}
+
+// What the lights on a controller should show.
+function lights() {
+  const on: Record<string, boolean> = {};
+  dj.made.forEach((d, i) => {
     const g = `[Channel${i + 1}]`;
-    const btn = (key: string, f: () => void) => R(`${g}.${key}`, { kind: "button", set: (v) => { if (v > 0) f(); } });
-    btn("play", () => playDeck(d));
-    R(`${g}.cue_default`, { kind: "button", set: (v) => (v > 0 ? d.cueDown() : d.cueUp()) });
-    btn("beatsync", () => syncDeck(d));
-    btn("sync_enabled", () => toggleSync(d));
-    btn("sync_leader", () => setMaster(i));
-    btn("keylock", () => d.setKeylock(!d.keylock));
-    btn("pfl", () => { d.setCue(!d.cueSend.gain.value); app.render(); });
-    for (let n = 1; n <= 8; n++) btn(`hotcue_${n}_activate`, () => d.hotcue(n - 1));
-    for (const b of [1, 2, 4, 8, 16]) btn(`beatloop_${b}_toggle`, () => (d.loop ? d.beatloop(null) : d.beatloop(b)));
-    btn("beatjump_4_forward", () => d.beatjump(4));
-    btn("beatjump_4_backward", () => d.beatjump(-4));
-    for (let n = 1; n <= 8; n++) btn(`hotcue_${n}_clear`, () => d.hotcue(n - 1, true));
-    R(`[EffectRack1_EffectUnit${i + 1}].mix`, { kind: "knob", set: (v) => { d.setFx({ amount: v, on: v > 0.01 }); } });
-    btn(`fx_toggle`, () => { d.setFx({ on: !d.fxOn }); app.render(); });
-    R(`${g}.volume`, { kind: "knob", set: (v) => d.setFader(v) });
-    R(`${g}.rate`, { kind: "knob", set: (v) => d.setPitchFader(v * 2 - 1) });
-    R(`${g}.pregain`, { kind: "knob", set: (v) => { dj.trim[i] = v * 24 - 12; d.setTrim(dj.trim[i]); } });
-    (["low", "mid", "high"] as const).forEach((band, k) => R(`[EqualizerRack1_${g}_Effect1].parameter${k + 1}`, { kind: "knob", set: (v) => { dj.eq[i][band] = v < 0.5 ? -26 + v * 52 : (v - 0.5) * 12; d.setEq(dj.eq[i]); } }));
-    R(`[QuickEffectRack1_${g}].super1`, { kind: "knob", set: (v) => { dj.filter[i] = v * 2 - 1; d.setFilter(dj.filter[i]); } });
+    Object.assign(on, { [`${g}.play`]: d.playing, [`${g}.pfl`]: d.cue, [`${g}.sync_enabled`]: d.syncLock, [`${g}.sync_leader`]: dj.master === i,
+      [`${g}.keylock`]: d.keylock, [`${g}.quantize`]: d.quantize, [`${g}.fx_toggle`]: d.fxOn });
+    for (const [side] of SIDES) on[`${g}.orientation_${side}`] = d.side === side;
+    for (let n = 0; n < 8; n++) on[`${g}.hotcue_${n + 1}_activate`] = !!d.track?.cues.some((c) => c.n === n);
+    for (const b of LOOPS) on[`${g}.beatloop_${b}_toggle`] = loopOn(d, b);
+    if (!dj.decks.includes(d)) for (const id in on) if (id.startsWith(g)) on[id] = false;
+  });
+  app.midi.light(on);
+}
+
+// ---------- redrawing ----------
+// Buttons change the decks and the mixer, not the library or the rest of the page, so only those are rebuilt.
+// Knobs, clocks and waveforms move in place and need no rebuild at all.
+let queued = 0;
+let deckRow: HTMLElement | null = null;
+let held = false; // a pointer is down on the decks; rebuilding now would take the control out from under it
+let waiting = false;
+let drawnPlaying = "";
+const playingNow = () => dj.decks.map((d) => (d.playing ? d.track?.id : "")).join();
+
+function refresh() {
+  lights();
+  queued ||= requestAnimationFrame(() => {
+    queued = 0;
+    if (held) { waiting = true; return; }
+    // The header and the library follow which decks play.
+    if (playingNow() !== drawnPlaying) { drawnPlaying = playingNow(); app.render(); return; }
+    if (app.view !== "dj" || !deckRow?.isConnected) return;
+    const focused = deckRow.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.control : undefined;
+    const old = deckRow;
+    old.replaceWith(decksView());
+    syncRecords(document.getElementById("app")!);
+    paint();
+    if (focused) deckRow.querySelector<HTMLElement>(`[data-control="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   });
 }
 
+function hold(e: PointerEvent) {
+  // The menu of a select swallows the release.
+  if ((e.target as Element).closest("select")) return;
+  held = true;
+  const release = (ev: PointerEvent) => {
+    if (ev.type === "pointermove" && ev.buttons) return;
+    held = false;
+    for (const t of ["pointerup", "pointercancel", "pointermove"] as const) window.removeEventListener(t, release);
+    if (waiting) { waiting = false; refresh(); }
+  };
+  for (const t of ["pointerup", "pointercancel", "pointermove"] as const) window.addEventListener(t, release);
+}
+
+// Returns true when the deck now goes to headphones that nobody set up.
+function toggleCue(d: Deck) {
+  d.setCue(!d.cue);
+  refresh();
+  return d.cue && !djOut.ready;
+}
+
+export async function openOutputs() { await setup(); djOut.open(); }
+
+const LOOPS = [1, 2, 4, 8, 16];
+const SIDES = [["left", "A"], ["center", "THRU"], ["right", "B"]] as const;
+const loopOn = (d: Deck, b: number) => !!d.loop && Math.abs(d.loop[1] - d.loop[0] - b * d.beatLen) < 0.01;
+
+function setSide(d: Deck, side: Deck["side"]) { d.side = side; applyXfader(); refresh(); }
+
 function applyXfader() {
   const [a, b] = crossfade(dj.xfader, dj.curve);
-  dj.decks[0]?.xf.gain.setTargetAtTime(a, app.ctx.currentTime, 0.005);
-  dj.decks[1]?.xf.gain.setTargetAtTime(b, app.ctx.currentTime, 0.005);
+  for (const d of dj.decks) d.xf.gain.setTargetAtTime({ left: a, center: 1, right: b }[d.side], app.ctx.currentTime, 0.005);
 }
 
 function analyze(buf: AudioBuffer, id: string) {
@@ -355,17 +471,22 @@ function compatible(a: string, b: string) {
 
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const fmtTimeLong = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
-const deckColor = (i: number) => tc(i === 0 ? "deckA" : "deckB");
+const deckColor = (i: number) => deckColors()[i];
+const deckStyle = (i: number) => `--deck:${deckColor(i)};--on-deck:${textOn(deckColor(i))}`;
 
 export const anyDeckPlaying = () => dj.decks.some((d) => d.playing);
 
-function leaderFor(d: Deck) { return dj.decks.find((x) => x !== d && x.playing && x.track); }
+// The deck that this one goes with: the master, else another playing deck, first one that sets its own tempo.
+function leaderFor(d: Deck) {
+  const others = dj.decks.filter((x) => x !== d && x.playing && x.track);
+  return others.find((x) => x.index === dj.master) ?? others.find((x) => !x.syncLock) ?? others[0];
+}
 
-// What a synced deck follows: the master deck, else the other playing deck, else the studio clock.
+// What a synced deck follows: its leader, else the studio clock. When every deck is locked one of them has to lead,
+// the master or else the first, or they would chase each other.
 function syncSource(d: Deck): { bpm: number; phase?: number; deck?: Deck } {
-  const m = dj.master !== null ? dj.decks[dj.master] : undefined;
-  const l = m && m !== d && m.playing && m.track ? m : dj.decks.find((x) => x !== d && x.playing && x.track && !(x.syncLock && dj.master === d.index));
-  if (l?.track) return { bpm: l.bpm, phase: l.phase(), deck: l };
+  const l = leaderFor(d), leads = dj.master === d.index || (d.playing && l && d.index < l.index);
+  if (l?.track && !(l.syncLock && l.index !== dj.master && leads)) return { bpm: l.bpm, phase: l.phase(), deck: l };
   const eng = app.engine;
   return { bpm: app.project.bpm, phase: eng.playing ? eng.beat - Math.floor(eng.beat) : undefined };
 }
@@ -373,7 +494,6 @@ function syncSource(d: Deck): { bpm: number; phase?: number; deck?: Deck } {
 function syncDeck(d: Deck) {
   const s = syncSource(d);
   d.sync(s.bpm, d.playing ? s.phase : undefined);
-  d.retimeFx();
 }
 
 // Sync lock on or off. On: match tempo and beat now, then keep following.
@@ -381,13 +501,13 @@ function toggleSync(d: Deck) {
   d.syncLock = !d.syncLock;
   if (d.syncLock) syncDeck(d);
   else d.bend(0);
-  app.render();
+  refresh();
 }
 
 function setMaster(i: number) {
   dj.master = dj.master === i ? null : i;
   if (dj.master !== null) dj.decks[dj.master].syncLock = false;
-  app.render();
+  refresh();
 }
 
 // Play with auto sync: a deck that starts while another plays locks to it on the beat.
@@ -397,17 +517,18 @@ function playDeck(d: Deck) {
   if (dj.autoSync && other && d.track) { d.syncLock = true; d.sync(other.bpm); d.play(); d.sync(other.bpm, other.phase()); }
   else d.play();
   if (dj.master === null || !dj.decks[dj.master].playing) if (!other) dj.master = d.index;
+  refresh();
 }
 
 // Runs every 40 ms: locked decks follow the tempo exactly and are nudged back into phase.
-const bending = [false, false];
+const bending = DECKS.map(() => false);
 function syncTick() {
   for (const d of dj.decks) {
     if (!d.syncLock || !d.track) { if (bending[d.index]) { d.bend(0); bending[d.index] = false; } continue; }
     const s = syncSource(d);
-    if (s.deck === undefined && s.phase === undefined && !app.engine.playing && dj.decks.every((x) => !x.playing || x === d)) continue;
+    if (!s.deck && !app.engine.playing) continue; // nothing to follow: keep the tempo
     const want = s.bpm / d.track.bpm;
-    if (Math.abs(want - d.rate) > 1e-5) { d.setRate(want, true); if (Math.abs(want - d.rate) > 0.01) d.retimeFx(); }
+    if (Math.abs(want - d.rate) > 1e-5) d.setRate(want);
     // A scheduled cue may intentionally differ from the detected beat phase.
     if (!d.playing || s.phase === undefined || dj.automix?.to === d.index) continue;
     let err = s.phase - d.phase();
@@ -424,9 +545,14 @@ function syncTick() {
 // Starts the other deck on the next phrase of the playing one, then blends over the chosen bars with a bass swap.
 function startAutomix(targetBeat?: number) {
   if (dj.automix) return;
-  const from = dj.decks.find((d) => d.playing && d.track);
-  const to = from && dj.decks.find((d) => d !== from && d.track);
-  if (!from || !to) return toast("Auto mix needs one deck playing and a track on the other deck", "error");
+  if (djOut.hardware) return toast("Auto mix needs OpenProd to do the mixing. Choose Mix on screen in the headphone setup.", "error");
+  const on = dj.decks.filter((d) => d.playing && d.track), from = on.find((d) => d.index === dj.master) ?? on[0];
+  const loaded = dj.decks.filter((d) => d !== from && d.track);
+  if (!from || !loaded.length) return toast("Auto mix needs one deck playing and a track on another deck", "error");
+  // It moves the crossfader, so the decks have to be on opposite sides of it.
+  const across = loaded.filter((d) => d.side !== "center" && from.side !== "center" && d.side !== from.side);
+  const to = across.find((d) => !d.playing) ?? across[0];
+  if (!to) return toast("Auto mix needs the two decks on opposite sides of the crossfader, A and B", "error");
   if (to.playing) to.pause();
   to.seek(to.cuePoint);
   to.syncLock = true;
@@ -435,8 +561,8 @@ function startAutomix(targetBeat?: number) {
   const beat = (from.posNow() - from.track!.firstBeat) / from.beatLen;
   const startBeat = targetBeat ?? nextPhrase(beat, dj.automixBars);
   dj.automix = { from: from.index, to: to.index, bars: dj.automixBars, phase: "wait", startAt: startBeat, eqFrom: dj.eq[from.index].low,
-    eqTo: { ...dj.eq[to.index] }, filterFrom: dj.filter[from.index], x0: dj.xfader, armed: false };
-  app.render();
+    eqTo: { ...dj.eq[to.index] }, filterFrom: dj.filter[from.index], end: to.side === "right" ? 1 : 0, x0: dj.xfader, armed: false };
+  refresh();
 }
 
 async function toggleRecord() {
@@ -447,11 +573,10 @@ async function toggleRecord() {
     app.render();
     return;
   }
+  if (djOut.hardware) return toast("The mix happens on your mixer. Record its output on an audio track.", "error");
   dj.rec = new Recorder(app.ctx, app.engine.master.out);
   await dj.rec.start();
   app.render();
-  const tick = () => { const el = document.querySelector(".rec-time"); if (!dj.rec?.recording) return; if (el) el.textContent = fmtTime(dj.rec.seconds); requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
 }
 
 function saveMix() {
@@ -472,10 +597,9 @@ function stopAutomix() {
     to.setEq(am.eqTo);
   }
   to.syncLock = false;
-  app.render();
+  refresh();
 }
 
-let amRender = 0;
 // Piecewise linear value through [k, v] points, holding the ends.
 function ramp(k: number, pts: [number, number][]) {
   if (k <= pts[0][0]) return pts[0][1];
@@ -485,7 +609,7 @@ function ramp(k: number, pts: [number, number][]) {
 function automixTick() {
   const am = dj.automix;
   if (!am) return;
-  const from = dj.decks[am.from], to = dj.decks[am.to];
+  const from = dj.decks[am.from], to = dj.decks[am.to], end = am.end;
   if (!from.track || !to.track || (!from.playing && am.phase === "wait")) return stopAutomix();
   const beat = (from.posNow() - from.track.firstBeat) / from.beatLen;
   if (am.phase === "wait") {
@@ -500,18 +624,18 @@ function automixTick() {
     if (remaining > 0) {
       // Close the silent channel gradually before cueing, even from centre.
       const progress = Math.max(0, 1 - remaining / 4);
-      dj.xfader = am.x0 + (am.from - am.x0) * progress;
+      dj.xfader = am.x0 + (1 - end - am.x0) * progress;
       applyXfader();
+      stale.add("[Master].crossfader");
       return;
     }
     to.playing = true;
     am.phase = "mix";
-    am.x0 = am.from;
-    app.render();
+    am.x0 = 1 - end;
+    refresh();
   }
   const elapsed = beat - am.startAt;
   const k = from.playing ? Math.min(1, elapsed / (am.bars * 4)) : 1;
-  const end = am.to === 1 ? 1 : 0;
   // A DJ-style blend: bring the new track in without its bass and with soft highs,
   // swap the bass halfway, then filter the old track out and finish the crossfade.
   dj.xfader = ramp(k, [[0, am.x0], [0.25, 0.5], [0.6, 0.5], [0.92, end]]);
@@ -522,91 +646,91 @@ function automixTick() {
   dj.filter[am.from] = ramp(k, [[0.6, am.filterFrom], [0.95, 0.45]]);
   from.setEq(dj.eq[am.from]); to.setEq(dj.eq[am.to]); from.setFilter(dj.filter[am.from]);
   applyXfader();
+  for (const id of ["[Master].crossfader", ...[am.from, am.to].flatMap((i) => [eqId(i, "low"), eqId(i, "high"), filterId(i)])]) stale.add(id);
   if (k >= 1) {
     from.pause();
     dj.eq[am.from].low = am.eqFrom; from.setEq(dj.eq[am.from]);
     dj.filter[am.from] = am.filterFrom; from.setFilter(am.filterFrom);
     dj.master = am.to; to.syncLock = false;
     dj.automix = null;
-    app.render();
-    return;
+    refresh();
   }
-  if (++amRender % 6 === 0) app.render();
+}
+
+// Scratching with the pointer. The release is caught anywhere on the page, so the deck can never stay held.
+function scratch(el: HTMLElement, d: Deck, at: (e: PointerEvent) => number, seconds: (from: number, to: number) => number) {
+  el.addEventListener("pointerdown", (e) => {
+    if (!d.track) return;
+    let last = at(e), then = performance.now();
+    d.scratch(0);
+    const slide = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      const now = performance.now(), x = at(ev);
+      d.scratch(seconds(last, x) / Math.max(0.001, (now - then) / 1000));
+      last = x; then = now;
+    };
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      window.removeEventListener("pointermove", slide);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      d.scratch(null);
+    };
+    window.addEventListener("pointermove", slide);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  });
 }
 
 // Turntable-style platter: the marker turns at 33 1/3 rpm with the audio, the ring shows progress.
+const SEC_PER_REV = 60 / 33.333, TURN = Math.PI * 2;
 function jog(d: Deck): HTMLCanvasElement {
   const c = h("canvas", { class: "jog", title: "Drag to scratch or nudge. Scroll to bend the tempo." }) as HTMLCanvasElement;
-  const t = d.track;
-  const SEC_PER_REV = 60 / 33.333;
-  const draw = () => {
-    if (!c.isConnected) return;
-    const dpr = devicePixelRatio || 1, w = c.clientWidth, hh = c.clientHeight;
-    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(hh * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr); }
-    const g = c.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, hh);
-    const cx = w / 2, cy = hh / 2, r = Math.min(w, hh) / 2 - 4;
+  let font = "";
+  live(c, () => {
+    const { g, w, hh } = fit(c), t = d.track, pos = d.posNow();
+    font ||= getComputedStyle(c).fontFamily;
+    const cx = w / 2, cy = hh / 2, r = Math.max(1, Math.min(w, hh) / 2 - 4);
     const col = deckColor(d.index);
     // Outer ring and progress
     g.lineWidth = Math.max(4, r * 0.07);
     g.strokeStyle = tc("bg3");
-    g.beginPath(); g.arc(cx, cy, r - g.lineWidth / 2, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(cx, cy, r - g.lineWidth / 2, 0, TURN); g.stroke();
     if (t) {
       g.strokeStyle = col;
-      g.beginPath(); g.arc(cx, cy, r - g.lineWidth / 2, -Math.PI / 2, -Math.PI / 2 + (d.pos / t.duration) * Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(cx, cy, r - g.lineWidth / 2, -Math.PI / 2, -Math.PI / 2 + (pos / t.duration) * TURN); g.stroke();
     }
     // Platter
     const pr = r * 0.84;
     const grad = g.createRadialGradient(cx, cy, pr * 0.2, cx, cy, pr);
     grad.addColorStop(0, tc("bg3")); grad.addColorStop(1, tc("bg1"));
     g.fillStyle = grad;
-    g.beginPath(); g.arc(cx, cy, pr, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(cx, cy, pr, 0, TURN); g.fill();
     g.strokeStyle = tc("line2"); g.lineWidth = 1;
-    for (let k = 1; k < 6; k++) { g.beginPath(); g.arc(cx, cy, pr * (0.45 + k * 0.1), 0, Math.PI * 2); g.globalAlpha = 0.25; g.stroke(); }
+    for (let k = 1; k < 6; k++) { g.beginPath(); g.arc(cx, cy, pr * (0.45 + k * 0.1), 0, TURN); g.globalAlpha = 0.25; g.stroke(); }
     g.globalAlpha = 1;
     // Marker
-    const a = -Math.PI / 2 + ((t ? d.pos : 0) / SEC_PER_REV) * Math.PI * 2;
+    const a = -Math.PI / 2 + (pos / SEC_PER_REV) * TURN;
     g.strokeStyle = col; g.lineWidth = Math.max(3, r * 0.05); g.lineCap = "round";
     g.beginPath(); g.moveTo(cx + Math.cos(a) * pr * 0.35, cy + Math.sin(a) * pr * 0.35); g.lineTo(cx + Math.cos(a) * pr * 0.95, cy + Math.sin(a) * pr * 0.95); g.stroke();
     // Center label
     g.fillStyle = d.playing ? col : tc("bg4");
-    g.beginPath(); g.arc(cx, cy, pr * 0.3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(cx, cy, pr * 0.3, 0, TURN); g.fill();
     g.fillStyle = d.playing ? tc("accentText") : tc("muted");
-    g.font = `600 ${Math.round(pr * 0.17)}px ${getComputedStyle(c).fontFamily}`;
+    g.font = `600 ${Math.round(pr * 0.17)}px ${font}`;
     g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText("AB"[d.index], cx, cy);
-    requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
-  let last = 0, lt = 0, active = false;
-  const angle = (e: PointerEvent) => { const b = c.getBoundingClientRect(); return Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2); };
-  c.addEventListener("pointerdown", (e) => {
-    if (!d.track) return;
-    c.setPointerCapture(e.pointerId);
-    active = true; last = angle(e); lt = performance.now();
-    d.scratch(0);
+    g.fillText(DECKS[d.index], cx, cy);
   });
-  c.addEventListener("pointermove", (e) => {
-    if (!active) return;
-    const a = angle(e), now = performance.now();
-    let da = a - last;
-    if (da > Math.PI) da -= Math.PI * 2;
-    if (da < -Math.PI) da += Math.PI * 2;
-    d.scratch(((da / (Math.PI * 2)) * SEC_PER_REV) / Math.max(0.001, (now - lt) / 1000));
-    last = a; lt = now;
-  });
-  const end = () => { if (!active) return; active = false; d.scratch(null); };
-  c.addEventListener("pointerup", end);
-  c.addEventListener("pointercancel", end);
+  scratch(c, d, (e) => { const b = c.getBoundingClientRect(); return Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2); },
+    (from, to) => ((((to - from + Math.PI * 3) % TURN) - Math.PI) / TURN) * SEC_PER_REV);
   let bendTimer = 0;
   c.addEventListener("wheel", (e) => {
     e.preventDefault();
     if (!d.track) return;
     if (!d.playing) { d.seek(Math.max(0, d.pos + Math.sign(e.deltaY) * 0.02)); return; }
-    d.nudge(-Math.sign(e.deltaY) * 0.03);
+    d.bend(-Math.sign(e.deltaY) * 0.03);
     clearTimeout(bendTimer);
-    bendTimer = window.setTimeout(() => d.endNudge(), 140);
+    bendTimer = window.setTimeout(() => d.bend(0), 140);
   }, { passive: false });
   return c;
 }
@@ -616,46 +740,47 @@ function deckView(d: Deck): HTMLElement {
   const over = h("canvas", { class: "wave-over" }) as HTMLCanvasElement;
   const elapsed = h("span", { class: "lcd-big" }), remain = h("span", { class: "lcd-big remain" });
   over.addEventListener("pointerdown", (e) => { if (!t) return; const r = over.getBoundingClientRect(); d.seek(((e.clientX - r.left) / r.width) * t.duration); });
-  const draw = () => {
-    if (!over.isConnected) return;
-    const wf = t ? dj.waves.get(t.id) : undefined;
-    paintOverview(over, wf, t ? d.pos / t.duration : 0, d, t);
-    elapsed.textContent = t ? fmtTimeLong(d.pos) : "0:00.0";
-    remain.textContent = t ? `-${fmtTimeLong(Math.max(0, t.duration - d.pos))}` : "-0:00.0";
-    requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
+  const bpm = h("span", { class: "lcd-bpm" }), percent = h("span", { class: "lcd sm" });
+  const say = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
+  let rate = d.rate;
+  live(over, () => {
+    const pos = t ? Math.min(t.duration, d.posNow()) : 0;
+    paintOverview(over, t ? dj.waves.get(t.id) : undefined, t ? pos / t.duration : 0, d, t);
+    say(elapsed, fmtTimeLong(pos));
+    say(remain, `-${fmtTimeLong(t ? t.duration - pos : 0)}`);
+    say(bpm, t ? d.bpm.toFixed(2) : "--.--");
+    say(percent, `${d.rate >= 1 ? "+" : ""}${((d.rate - 1) * 100).toFixed(2)}%`);
+    if (rate !== d.rate) { rate = d.rate; stale.add(`${g}.rate`); }
+  });
 
   const lead = leaderFor(d);
-  const loopOn = (b: number) => !!d.loop && Math.abs(d.loop[1] - d.loop[0] - b * d.beatLen) < 0.01;
-  const pitch = (d.rate - 1) / d.pitchRange;
   const pitchCol = h("div", { class: "pitch" },
     h("span", { class: "dim xs" }, "Tempo"),
-    fader({ value: -pitch, min: -1, max: 1, def: 0, id: `${g}.rate`, learnOnly: true, label: "Tempo", onInput: (v) => { if (d.syncLock) { d.syncLock = false; d.bend(0); } d.setPitchFader(-v); d.retimeFx(); } }),
-    h("span", { class: "lcd sm" }, `${d.rate >= 1 ? "+" : ""}${((d.rate - 1) * 100).toFixed(2)}%`),
-    select(String(d.pitchRange), [["0.06", "6%"], ["0.08", "8%"], ["0.16", "16%"], ["0.5", "50%"]], (v) => { d.pitchRange = Number(v); app.render(); }, "xs"));
+    slide(`${g}.rate`),
+    percent,
+    select(String(d.pitchRange), [["0.06", "6%"], ["0.08", "8%"], ["0.16", "16%"], ["0.5", "50%"]], (v) => { d.pitchRange = Number(v); refresh(); }, "xs"));
 
   const side = h("div", { class: "deck-side" },
     h("div", { class: "dsec" }, h("div", { class: "glabel row" }, "Hot cues", h("span", { class: "grow" }),
-        button("Delete", () => { dj.delMode[i] = !dj.delMode[i]; app.render(); }, { class: `xs ghost cue-del ${dj.delMode[i] ? "on warn" : ""}`, title: "Tap a hot cue to delete it. Shift-click also deletes" })),
+        button("Delete", () => { dj.delMode[i] = !dj.delMode[i]; refresh(); }, { class: `xs ghost cue-del ${dj.delMode[i] ? "on warn" : ""}`, title: "Tap a hot cue to delete it. Shift-click also deletes" })),
       h("div", { class: `hotcues ${dj.delMode[i] ? "deleting" : ""}` }, ...Array.from({ length: 8 }, (_, n) => {
-        const cue = d.cues().find((c) => c.n === n);
+        const cue = t?.cues.find((c) => c.n === n);
         return button(h("span", null, h("b", null, String(n + 1)), cue ? h("small", null, (cue.end ? "Loop " : "") + fmtTime(cue.sec)) : null), (e) => {
           d.hotcue(n, e.shiftKey || dj.delMode[i]);
-          if (dj.delMode[i] && !d.cues().some((c) => c.n >= 0)) dj.delMode[i] = false;
+          if (dj.delMode[i] && !t?.cues.some((c) => c.n >= 0)) dj.delMode[i] = false;
         }, { class: `cuepad ${cue ? "set" : ""}`, id: `${g}.hotcue_${n + 1}_activate`, learnOnly: true,
           title: cue ? (dj.delMode[i] ? "Delete this cue" : `Jump to ${fmtTime(cue.sec)}. Shift-click deletes`) : d.loop ? "Save this loop" : "Set a hot cue here" });
-      }).map((b, n) => { if (d.cues().some((c) => c.n === n)) b.style.setProperty("--cue", cueColor(n)); return b; }))),
+      }).map((b, n) => { if (t?.cues.some((c) => c.n === n)) b.style.setProperty("--cue", cueColor(n)); return b; }))),
     h("div", { class: "dsec" }, h("div", { class: "glabel" }, "Loop"),
-      h("div", { class: "loops" }, ...[1, 2, 4, 8, 16].map((b) => button(String(b), () => (loopOn(b) ? d.beatloop(null) : d.beatloop(b)), { class: `xs ${loopOn(b) ? "on" : ""}`, id: `${g}.beatloop_${b}_toggle`, learnOnly: true, title: `${b} beat loop` }))),
+      h("div", { class: "loops" }, ...LOOPS.map((b) => button(String(b), () => d.beatloop(loopOn(d, b) ? null : b), { class: `xs ${loopOn(d, b) ? "on" : ""}`, id: `${g}.beatloop_${b}_toggle`, learnOnly: true, title: `${b} beat loop` }))),
       h("div", { class: "loops" },
         button(h("span", null, icon("undo")), () => d.beatjump(-4), { class: "xs", id: `${g}.beatjump_4_backward`, learnOnly: true, title: "Jump back 4 beats" }),
         button(h("span", null, icon("redo")), () => d.beatjump(4), { class: "xs", id: `${g}.beatjump_4_forward`, learnOnly: true, title: "Jump forward 4 beats" }),
-        button("-", () => {}, { class: "xs", title: "Nudge slower", hold: (dn) => (dn ? d.nudge(-0.04) : d.endNudge()) }),
-        button("+", () => {}, { class: "xs", title: "Nudge faster", hold: (dn) => (dn ? d.nudge(0.04) : d.endNudge()) }))),
+        button("-", () => {}, { class: "xs", title: "Nudge slower", hold: (dn) => d.bend(dn ? -0.04 : 0) }),
+        button("+", () => {}, { class: "xs", title: "Nudge faster", hold: (dn) => d.bend(dn ? 0.04 : 0) }))),
     h("div", { class: "dsec row" },
       button("KEY", () => d.setKeylock(!d.keylock), { class: `xs ${d.keylock ? "on" : ""}`, id: `${g}.keylock`, learnOnly: true, title: "Key lock: keep the musical key when the tempo changes" }),
-      button("Q", () => { d.quantize = !d.quantize; app.render(); }, { class: `xs ${d.quantize ? "on" : ""}`, id: `${g}.quantize`, learnOnly: true, title: "Snap cues and loops to the beat grid" }),
+      button("Q", () => { d.quantize = !d.quantize; refresh(); }, { class: `xs ${d.quantize ? "on" : ""}`, id: `${g}.quantize`, learnOnly: true, title: "Snap cues and loops to the beat grid" }),
       button("Studio", () => {
         if (!t) return;
         app.engine.setTempo(Math.round(d.bpm * 100) / 100);
@@ -674,15 +799,15 @@ function deckView(d: Deck): HTMLElement {
       button("MASTER", () => setMaster(i), { class: `xs ${dj.master === i ? "on" : ""}`, id: `${g}.sync_leader`, learnOnly: true, title: "Make this the deck that synced decks follow" }),
       button("Beat sync", () => syncDeck(d), { class: "xs", id: `${g}.beatsync`, learnOnly: true, title: "Match tempo and beat once, without locking" })));
 
-  return h("div", { class: `deck deck-${"ab"[i]} ${d.playing ? "playing" : ""}`, style: `--deck:${deckColor(i)}` },
+  return h("div", { class: `deck deck-${DECKS[i].toLowerCase()} ${i % 2 ? "flip" : ""} ${d.playing ? "playing" : ""}`, style: deckStyle(i) },
     h("div", { class: "deck-head" },
-      h("div", { class: "deck-letter" }, "AB"[i]),
+      h("div", { class: "deck-letter" }, DECKS[i]),
       h("div", { class: "deck-title" }, h("strong", null, t ? t.title : "Empty deck"), h("span", { class: "muted" }, t ? t.artist || "Unknown artist" : "Load a track from the library below")),
-      h("div", { class: "deck-bpm" }, h("span", { class: "lcd-bpm" }, t ? d.bpm.toFixed(2) : "--.--"), h("span", { class: "dim xs" }, "BPM"),
+      h("div", { class: "deck-bpm" }, bpm, h("span", { class: "dim xs" }, "BPM"),
         h("span", { class: `key ${lead?.track && t && compatible(lead.track.key, t.key) ? "match" : ""}` }, t ? `${t.key} ${t.keyName}` : ""))),
     h("div", { class: "deck-time" }, elapsed, remain),
     over,
-    h("div", { class: "deck-body" }, i === 0 ? [side, center, pitchCol] : [pitchCol, center, side]),
+    h("div", { class: "deck-body" }, i % 2 ? [pitchCol, center, side] : [side, center, pitchCol]),
     fxUnit(d));
 }
 
@@ -691,114 +816,77 @@ function fxUnit(d: Deck): HTMLElement {
   const i = d.index;
   return h("div", { class: "fxunit" },
     h("span", { class: "glabel" }, "FX"),
-    h("div", { class: "fx-types" }, ...DECK_FX.map(([v, label]) => button(label, () => { d.setFx({ type: v as DeckFx, on: true, amount: d.fxAmount || 0.5 }); app.render(); }, { class: `xs ${d.fx === v && d.fxOn ? "on" : d.fx === v ? "sel" : ""}` }))),
-    h("div", { class: "fx-beats" }, ...[[0.25, "1/4"], [0.5, "1/2"], [1, "1"], [2, "2"], [4, "4"]].map(([b, l]) => button(String(l), () => { d.setFx({ beats: Number(b) }); app.render(); }, { class: `xs ${d.fxBeats === b ? "on" : ""}`, title: `${l} beat` }))),
-    knob({ label: "Amount", size: "s", value: d.fxAmount, min: 0, max: 1, def: 0, id: `[EffectRack1_EffectUnit${i + 1}].mix`, learnOnly: true, fmt: (v) => `${Math.round(v * 100)}`, onInput: (v) => d.setFx({ amount: v, on: v > 0.01 }) }),
-    button(d.fxOn ? "ON" : "OFF", () => { d.setFx({ on: !d.fxOn, amount: d.fxAmount || 0.5 }); app.render(); }, { class: `xs ${d.fxOn ? "on" : ""}`, id: `[Channel${i + 1}].fx_toggle`, learnOnly: true, title: "Effect on or off" }),
+    h("div", { class: "fx-types" }, ...DECK_FX.map(([v, label]) => button(label, () => { d.setFx({ type: v, on: true, amount: d.fxAmount || 0.5 }); refresh(); }, { class: `xs ${d.fx === v && d.fxOn ? "on" : d.fx === v ? "sel" : ""}` }))),
+    h("div", { class: "fx-beats" }, ...[[0.25, "1/4"], [0.5, "1/2"], [1, "1"], [2, "2"], [4, "4"]].map(([b, l]) => button(String(l), () => { d.setFx({ beats: Number(b) }); refresh(); }, { class: `xs ${d.fxBeats === b ? "on" : ""}`, title: `${l} beat` }))),
+    dial(fxId(i), "Amount"),
+    button(d.fxOn ? "ON" : "OFF", () => { d.setFx({ on: !d.fxOn, amount: d.fxAmount || 0.5 }); refresh(); }, { class: `xs ${d.fxOn ? "on" : ""}`, id: `[Channel${i + 1}].fx_toggle`, learnOnly: true, title: "Effect on or off" }),
     knob({ label: "Filter Q", size: "s", value: dj.filterQ[i], min: 0.5, max: 12, def: 1.2, fmt: (v) => v.toFixed(1), onInput: (v) => { dj.filterQ[i] = v; d.setFilterQ(v); } }));
 }
 
 function channel(d: Deck): HTMLElement {
-  const i = d.index, g = `[Channel${i + 1}]`, eq = dj.eq[i];
-  const eqk = (band: "high" | "mid" | "low", label: string, n: number) => knob({ label, size: "s", value: eq[band], min: -26, max: 6, def: 0, bipolar: true,
-    id: `[EqualizerRack1_${g}_Effect1].parameter${n}`, learnOnly: true, fmt: (v) => (v <= -25.5 ? "kill" : `${v.toFixed(1)}`), onInput: (v) => { eq[band] = v; d.setEq(eq); } });
-  return h("div", { class: "djch", style: `--deck:${deckColor(i)}` },
-    h("div", { class: "deck-letter sm" }, "AB"[i]),
-    knob({ label: "Gain", size: "s", value: dj.trim[i], min: -12, max: 12, bipolar: true, def: 0, id: `${g}.pregain`, learnOnly: true, fmt: (v) => `${v.toFixed(1)}`, onInput: (v) => { dj.trim[i] = v; d.setTrim(v); } }),
-    eqk("high", "High", 3), eqk("mid", "Mid", 2), eqk("low", "Low", 1),
-    knob({ label: "Filter", size: "s", value: dj.filter[i], min: -1, max: 1, bipolar: true, def: 0, id: `[QuickEffectRack1_${g}].super1`, learnOnly: true, fmt: (v) => (Math.abs(v) < 0.02 ? "off" : v < 0 ? "LP" : "HP"), onInput: (v) => { dj.filter[i] = v; d.setFilter(v); } }),
-    button(icon("headphones"), () => { d.setCue(!d.cueSend.gain.value); app.render(); }, { class: `xs ${d.cueSend.gain.value ? "on" : ""}`, id: `${g}.pfl`, learnOnly: true, title: "Send to headphones" }),
-    h("div", { class: "fader-row" }, fader({ value: Math.sqrt(d.fader.gain.value), min: 0, max: 1, def: 1, id: `${g}.volume`, learnOnly: true, label: "Channel fader", onInput: (v) => d.setFader(v) }), meter(() => [peakDb(d.meter)])),
+  const i = d.index, g = `[Channel${i + 1}]`;
+  return h("div", { class: "djch", style: deckStyle(i) },
+    h("div", { class: "deck-letter sm" }, DECKS[i]),
+    dial(`${g}.pregain`, "Gain"), dial(eqId(i, "high"), "High"), dial(eqId(i, "mid"), "Mid"), dial(eqId(i, "low"), "Low"), dial(filterId(i), "Filter"),
+    button(icon("headphones"), () => { if (djOut.hardware) toast("Use the CUE buttons on your mixer to hear a deck in the headphones."); else if (toggleCue(d)) djOut.open(); },
+      { class: `xs ${d.cue ? "on" : ""}`, id: `${g}.pfl`, learnOnly: true, title: "Send to headphones" }),
+    h("div", { class: "fader-row" }, slide(`${g}.volume`), meter(() => [peakDb(d.meter)])),
+    dj.decks.length > 2 ? h("div", { class: "xf-side", role: "group", "aria-label": `Crossfader side of deck ${DECKS[i]}` }, ...SIDES.map(([side, label]) =>
+      button(label, () => setSide(d, side), { class: `xs ${d.side === side ? "on" : ""}`, id: `${g}.orientation_${side}`, learnOnly: true,
+        title: side === "center" ? "Not on the crossfader" : `On side ${label} of the crossfader` }))) : null,
   );
-}
-
-async function setCueMode(mode: typeof dj.cueMode) {
-  const ctx = app.ctx, eng = app.engine;
-  dj.cueMode = mode;
-  // Reset the main output routing first.
-  eng.master.out.disconnect(ctx.destination);
-  dj.cueBus!.disconnect();
-  if (dj.cueEl) { dj.cueEl.pause(); dj.cueEl = null; }
-  if (mode === "split") {
-    // Master in the left ear, cue in the right: works with a single stereo output and a splitter cable.
-    const merger = ctx.createChannelMerger(2);
-    const mDown = ctx.createGain(), cDown = ctx.createGain();
-    mDown.channelCount = 1; mDown.channelCountMode = "explicit"; mDown.channelInterpretation = "speakers";
-    cDown.channelCount = 1; cDown.channelCountMode = "explicit"; cDown.channelInterpretation = "speakers";
-    eng.master.out.connect(mDown).connect(merger, 0, 0);
-    dj.cueBus!.connect(cDown).connect(merger, 0, 1);
-    merger.connect(ctx.destination);
-  } else {
-    eng.master.out.connect(ctx.destination);
-    if (mode === "device") {
-      const dest = ctx.createMediaStreamDestination();
-      dj.cueBus!.connect(dest);
-      const el = new Audio();
-      el.srcObject = dest.stream;
-      const sink = el as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
-      if (dj.cueDevice && sink.setSinkId) await sink.setSinkId(dj.cueDevice).catch(() => toast("Could not open that output device", "error"));
-      await el.play().catch(() => {});
-      dj.cueEl = el;
-    }
-  }
-  app.render();
 }
 
 export function djView(): HTMLElement {
   if (!dj.ready) { setup(); return h("div", { class: "empty" }, "Starting decks..."); }
-  const [a, b] = dj.decks;
-  const xf = fader({ value: dj.xfader, min: 0, max: 1, def: 0.5, vertical: false, id: "[Master].crossfader", learnOnly: true, label: "Crossfader", onInput: (v) => { dj.xfader = v; applyXfader(); } });
-  const eng = app.engine;
-  const mixer = h("div", { class: "djmixer" },
-    h("div", { class: "djchs" }, channel(a),
-      h("div", { class: "djmaster" }, h("span", { class: "dim xs" }, "Main"), meter(() => [peakDb(eng.master.meterL), peakDb(eng.master.meterR)])),
-      channel(b)),
-    h("div", { class: "xf" }, h("span", { style: `color:${deckColor(0)}` }, "A"), xf, h("span", { style: `color:${deckColor(1)}` }, "B")),
+  drawnPlaying = playingNow();
+  lights();
+  const view = h("div", { class: "view-dj" },
+    h("div", { class: `dj-waves ${dj.decks.length > 2 ? "four" : ""}` }, ...dj.decks.map(zoomWave)),
+    decksView(),
+    h("div", { class: "dj-bottom" }, libraryView(), samplerPads()));
+  live(view, () => { for (const id of stale) shown.get(id)?.(params.get(id)!.get()); stale.clear(); });
+  return view;
+}
+
+function decksView(): HTMLElement {
+  const four = dj.decks.length > 2, left = dj.decks.filter((d) => d.index % 2 === 0), right = dj.decks.filter((d) => d.index % 2), master = app.engine.master;
+  const mixer = h("div", { class: `djmixer ${djOut.hardware ? "outside" : ""}` },
+    h("div", { class: "djchs" }, ...left.map(channel).reverse(),
+      h("div", { class: "djmaster" }, h("span", { class: "dim xs" }, "Main"), meter(() => [peakDb(master.meterL), peakDb(master.meterR)])),
+      ...right.map(channel)),
+    h("div", { class: "xf" }, h("span", { style: `color:${deckColor(0)}` }, "A"), slide("[Master].crossfader", false), h("span", { style: `color:${deckColor(1)}` }, "B")),
     h("div", { class: "row center" },
       select(dj.curve, [["smooth", "Blend curve"], ["cut", "Scratch curve"]], (v) => { dj.curve = v; applyXfader(); }, "xs"),
-      select(dj.cueMode, [["off", "Headphones off"], ["split", "Split cue (L main, R cue)"], ["device", "Cue on another output"]], (v) => setCueMode(v), "xs")),
-    dj.cueMode === "device" ? outputPicker() : null,
+      button(h("span", null, icon("headphones"), djOut.label), () => djOut.open(), { class: `xs phones-setup ${djOut.on && djOut.ready ? "on" : ""}`, title: "Choose where the headphones and the decks come out" })),
+    djOut.on ? h("div", { class: "row center phones" }, dial("[Master].headMix", "Mix"), dial("[Master].headGain", "Phones")) : null,
     h("div", { class: "row center automix" },
-      button("Auto sync", () => { dj.autoSync = !dj.autoSync; localStorage.setItem("openprod-autosync", dj.autoSync ? "1" : "0"); app.render(); }, { class: `xs ${dj.autoSync ? "on" : ""}`, title: "A deck that starts while another plays locks to it on the beat" }),
+      button("Auto sync", () => { dj.autoSync = !dj.autoSync; localStorage.setItem("openprod-autosync", dj.autoSync ? "1" : "0"); refresh(); }, { class: `xs ${dj.autoSync ? "on" : ""}`, title: "A deck that starts while another plays locks to it on the beat" }),
       dj.automix
         ? button(dj.automix.phase === "wait" ? "Waiting for the phrase..." : "Stop auto mix", stopAutomix, { class: "xs on warn", title: "Cancel the transition" })
         : button("Auto mix", () => startAutomix(), { class: "xs", title: "Start the other deck on the next phrase and blend into it with a bass swap" }),
       select(String(dj.automixBars), [["8", "8 bars"], ["16", "16 bars"], ["32", "32 bars"]], (v) => { dj.automixBars = Number(v); }, "xs")),
-    h("div", { class: "row center recrow" },
-      button(h("span", null, icon("rec"), dj.rec?.recording ? h("span", { class: "rec-time" }, "0:00") : "Record mix"), toggleRecord, { class: `xs rec ${dj.rec?.recording ? "on" : ""}`, title: "Record everything you hear to a file" }),
-      dj.lastMix && !dj.rec?.recording ? button("Save", saveMix, { class: "xs", title: "Download the recording in the export format (set in Master or the file menu)" }) : null,
-      dj.lastMix && !dj.rec?.recording ? button("To library", async () => { const t = await addBufferToLibrary(dj.lastMix!, `Mix ${new Date().toLocaleString()}`); if (t) toast("Mix added to the library"); }, { class: "xs ghost" }) : null),
-  );
-  return h("div", { class: "view-dj" },
-    h("div", { class: "dj-waves" }, zoomWave(a), zoomWave(b)),
-    h("div", { class: "decks" }, deckView(a), mixer, deckView(b)),
-    h("div", { class: "dj-bottom" }, libraryView(), samplerPads()));
+    recordRow());
+  return (deckRow = h("div", { class: `decks ${four ? "four" : ""}`, onpointerdown: hold }, h("div", { class: "deck-col" }, ...left.map(deckView)), mixer, h("div", { class: "deck-col" }, ...right.map(deckView))));
+}
+
+function recordRow() {
+  const on = !!dj.rec?.recording, time = h("span", { class: "rec-time" }, "0:00");
+  if (on) live(time, () => { if (dj.rec) time.textContent = fmtTime(dj.rec.seconds); }, 200);
+  const saved = !!dj.lastMix && !on;
+  return h("div", { class: "row center recrow" },
+    select(String(dj.decks.length), [["2", "2 decks"], ["4", "4 decks"]], (v) => { useDecks(v === "4" ? 4 : 2); app.render(); }, "xs deck-count"),
+    button(h("span", null, icon("rec"), on ? time : "Record mix"), toggleRecord, { class: `xs rec ${on ? "on" : ""}`, title: "Record everything you hear to a file" }),
+    saved ? button("Save", saveMix, { class: "xs", title: "Download the recording in the export format (set in Master or the file menu)" }) : null,
+    saved ? button("To library", async () => { const t = await addBufferToLibrary(dj.lastMix!, `Mix ${new Date().toLocaleString()}`); if (t) toast("Mix added to the library"); }, { class: "xs ghost" }) : null);
 }
 
 // Scrolling waveform with the beat grid, one per deck, stacked like most DJ software.
 function zoomWave(d: Deck): HTMLElement {
   const c = h("canvas", { class: "wave-zoom" }) as HTMLCanvasElement;
-  const t = d.track;
-  c.addEventListener("pointerdown", (e) => {
-    if (!t) return;
-    c.setPointerCapture(e.pointerId);
-    let lx = e.clientX, lt = performance.now();
-    d.scratch(0);
-    const move = (ev: PointerEvent) => {
-      const now = performance.now(), dt = Math.max(1, now - lt);
-      d.scratch((-(ev.clientX - lx) / 150) / (dt / 1000));
-      lx = ev.clientX; lt = now;
-    };
-    c.addEventListener("pointermove", move);
-    c.addEventListener("pointerup", () => { c.removeEventListener("pointermove", move); d.scratch(null); }, { once: true });
-  });
-  const draw = () => {
-    if (!c.isConnected) return;
-    paintZoom(c, t ? dj.waves.get(t.id) : undefined, d, t);
-    requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
-  return h("div", { class: "zoomrow", style: `--deck:${deckColor(d.index)}` }, h("span", { class: "zl" }, "AB"[d.index]), c);
+  live(c, () => paintZoom(c, d.track ? dj.waves.get(d.track.id) : undefined, d, d.track));
+  scratch(c, d, (e) => e.clientX, (from, to) => (from - to) / 150);
+  return h("div", { class: "zoomrow", style: `--deck:${deckColor(d.index)}` }, h("span", { class: "zl" }, DECKS[d.index]), c);
 }
 
 async function firePad(id: string) {
@@ -813,20 +901,10 @@ async function firePad(id: string) {
 }
 
 function samplerPads(): HTMLElement {
-  const hits = dj.pads;
-  const fire = firePad;
   return h("div", { class: "dj-pads" },
     h("div", { class: "toolbar" }, h("strong", null, "Sampler"),
       button("Q", () => { dj.padQ = !dj.padQ; app.render(); }, { class: `xs ${dj.padQ ? "on" : ""}`, title: "Start pads on the next beat of the playing deck" })),
-    h("div", { class: "padgrid" }, ...hits.map((id, n) => button(h("span", null, h("b", null, String(n + 1)), id.replace(/-/g, " ")), () => fire(id), { class: `djpad p${n % 4}`, id: `[Sampler${n + 1}].start_play`, learnOnly: true, title: "Play" }))));
-}
-
-function outputPicker() {
-  const s = select(dj.cueDevice, [["", "Default output"]], (v) => { dj.cueDevice = v; setCueMode("device"); }, "xs");
-  navigator.mediaDevices?.enumerateDevices().then((ds) => {
-    for (const d of ds.filter((x) => x.kind === "audiooutput" && x.deviceId !== "default")) s.append(h("option", { value: d.deviceId, selected: d.deviceId === dj.cueDevice }, d.label || "Output device"));
-  });
-  return s;
+    h("div", { class: "padgrid" }, ...dj.pads.map((id, n) => button(h("span", null, h("b", null, String(n + 1)), id.replace(/-/g, " ")), () => firePad(id), { class: `djpad p${n % 4}`, id: `[Sampler${n + 1}].start_play`, learnOnly: true, title: "Play" }))));
 }
 
 function libraryView(): HTMLElement {
@@ -848,8 +926,8 @@ function libraryView(): HTMLElement {
     else { const p = dj.playlists.find((x) => x.id === v); if (p) await addToPlaylist(p, [t.id]); }
   }, "xs addlist");
   const rows = list.map((t) => {
-    const tr = h("tr", { class: fits(t) ? "inkey" : "", draggable: "true", ondblclick: () => loadToDeck(t, dj.decks[0].playing && !dj.decks[1].playing ? 1 : 0) },
-      h("td", { class: "ab" }, button("A", () => loadToDeck(t, 0), { class: "xs deck-a-btn" }), button("B", () => loadToDeck(t, 1), { class: "xs deck-b-btn" })),
+    const tr = h("tr", { class: fits(t) ? "inkey" : "", draggable: "true", ondblclick: () => loadToDeck(t, (dj.decks.find((d) => !d.playing) ?? dj.decks[0]).index) },
+      h("td", { class: "ab" }, ...dj.decks.map((_, i) => { const b = button(DECKS[i], () => loadToDeck(t, i), { class: "xs deck-btn", title: `Load to deck ${DECKS[i]}` }); b.style.setProperty("--deck", deckColor(i)); return b; })),
       h("td", null, button(t.title, () => trackDetails(t), { class:"ghost xs", title:"Track details" })), h("td", { class: "muted" }, t.artist), h("td", { class: "num" }, t.bpm.toFixed(2)),
       h("td", { class: "num key-cell" }, `${t.key} ${t.keyName}`), h("td", { class: "num muted" }, fmtTime(t.duration)),
       h("td", { class: "num muted", title: t.peak !== undefined ? `True peak ${t.peak} dBTP` : "" }, t.lufs !== undefined && isFinite(t.lufs) ? t.lufs.toFixed(1) : ""),
@@ -967,56 +1045,69 @@ function colorFor(l: number, m: number, hi: number) {
   return `rgb(${Math.min(255, 60 + (l / s) * 300)},${Math.min(255, 60 + (m / s) * 330)},${Math.min(255, 90 + (hi / s) * 360)})`;
 }
 
+// A waveform is drawn once into a picture of its own and then moved around, instead of column by column on every frame.
+type Strip = { key: string; wave: Wave; pic: HTMLCanvasElement; from: number };
+const strips = new WeakMap<HTMLCanvasElement, Strip>();
+function strip(c: HTMLCanvasElement, wf: Wave, key: string, w: number, hh: number, dpr: number, from: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const had = strips.get(c), id = [key, w, hh, dpr, a11y.vision].join();
+  if (had?.key === id && had.wave === wf) return had;
+  const pic = had?.pic ?? document.createElement("canvas");
+  pic.width = Math.max(1, Math.round(w * dpr)); pic.height = Math.max(1, Math.round(hh * dpr));
+  const g = pic.getContext("2d")!;
+  g.scale(dpr, dpr);
+  draw(g);
+  const s = { key: id, wave: wf, pic, from };
+  strips.set(c, s);
+  return s;
+}
+
 function paintOverview(c: HTMLCanvasElement, wf: Wave | undefined, frac: number, d: Deck, t: DjTrack | null) {
-  const dpr = devicePixelRatio || 1, w = c.clientWidth, hh = c.clientHeight;
-  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(hh * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr); }
-  const g = c.getContext("2d")!;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, hh);
-  if (!wf || !t) return;
-  const n = wf.low.length, col = deckColor(d.index);
-  for (let x = 0; x < w; x++) {
-    const a = Math.floor((x / w) * n), b = Math.max(a + 1, Math.floor(((x + 1) / w) * n));
-    let l = 0, m = 0, hi = 0;
-    for (let k = a; k < b; k++) { l = Math.max(l, wf.low[k]); m = Math.max(m, wf.mid[k]); hi = Math.max(hi, wf.high[k]); }
-    const amp = Math.max(l, m, hi) / 255;
-    g.fillStyle = col;
-    g.globalAlpha = x / w < frac ? 0.35 : 0.95;
-    g.fillRect(x, hh / 2 - (amp * hh) / 2, 1, amp * hh);
-  }
+  const { g, w, hh, dpr } = fit(c);
+  if (!wf || !t || !w || !hh) return;
+  const col = deckColor(d.index), n = wf.low.length;
+  const { pic } = strip(c, wf, col, w, hh, dpr, 0, (p) => {
+    p.fillStyle = col;
+    for (let x = 0; x < w; x++) {
+      const a = Math.floor((x / w) * n), b = Math.max(a + 1, Math.floor(((x + 1) / w) * n));
+      let top = 0;
+      for (let k = a; k < b; k++) top = Math.max(top, wf.low[k], wf.mid[k], wf.high[k]);
+      p.fillRect(x, hh / 2 - ((top / 255) * hh) / 2, 1, (top / 255) * hh);
+    }
+  });
+  const part = (x0: number, x1: number, alpha: number) => { if (x1 > x0) { g.globalAlpha = alpha; g.drawImage(pic, x0 * dpr, 0, (x1 - x0) * dpr, pic.height, x0, 0, x1 - x0, hh); } };
+  const at = Math.round(Math.min(1, frac) * w);
+  part(0, at, 0.35); part(at, w, 0.95);
   g.globalAlpha = 1;
   for (const cue of t.cues) { g.fillStyle = cue.n >= 0 ? cueColor(cue.n) : tc("text"); g.fillRect((cue.sec / t.duration) * w, 0, 2, hh); }
   if (d.loop) { g.fillStyle = tc("accent"); g.globalAlpha = 0.3; g.fillRect((d.loop[0] / t.duration) * w, 0, Math.max(2, ((d.loop[1] - d.loop[0]) / t.duration) * w), hh); g.globalAlpha = 1; }
   g.fillStyle = tc("text"); g.fillRect(frac * w, 0, 2, hh);
 }
 
+const fonts: string[] = [];
 function paintZoom(c: HTMLCanvasElement, wf: Wave | undefined, d: Deck, t: DjTrack | null) {
-  const dpr = devicePixelRatio || 1, w = c.clientWidth, hh = c.clientHeight;
-  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(hh * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr); }
-  const g = c.getContext("2d")!;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, hh);
+  const { g, w, hh, dpr } = fit(c), font = (fonts[d.index] ||= getComputedStyle(c).fontFamily);
+  if (!w || !hh) return;
   if (!wf || !t) {
-    g.fillStyle = tc("dim"); g.font = `11px ${getComputedStyle(c).fontFamily}`; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(`Deck ${"AB"[d.index]} is empty`, w / 2, hh / 2);
+    g.fillStyle = tc("dim"); g.font = `11px ${font}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(`Deck ${DECKS[d.index]} is empty`, w / 2, hh / 2);
     return;
   }
-  const px = 1.5, cols = wf.low.length; // 100 columns per second
-  const center = d.posNow() * 100;
-  for (let x = 0; x < w; x += px) {
-    const k = Math.floor(center + (x - w / 2) / px);
-    if (k < 0 || k >= cols) continue;
-    const l = wf.low[k], m = wf.mid[k], hi = wf.high[k];
-    g.fillStyle = colorFor(l, m, hi);
-    const lh = (l / 255) * hh * 0.48, mh = (m / 255) * hh * 0.4, th = (hi / 255) * hh * 0.3;
-    const top = Math.max(lh, mh, th);
-    g.fillRect(x, hh / 2 - top, px, top * 2);
-  }
+  const px = 1.5, pos = d.posNow(), center = pos * 100; // 100 columns per second
+  // The picture is three screens wide and is made again when the needle gets a screen away from its middle.
+  const wide = Math.ceil(w / px), page = Math.floor(center / wide), first = (page - 1) * wide;
+  const s = strip(c, wf, String(page), wide * 3 * px, hh, dpr, first, (p) => {
+    for (let k = Math.max(0, first); k < Math.min(wf.low.length, first + wide * 3); k++) {
+      const l = wf.low[k], m = wf.mid[k], hi = wf.high[k], top = Math.max(l * 0.48, m * 0.4, hi * 0.3) / 255 * hh;
+      p.fillStyle = colorFor(l, m, hi);
+      p.fillRect((k - first) * px, hh / 2 - top, px, top * 2);
+    }
+  });
+  g.drawImage(s.pic, w / 2 + (s.from - center) * px, 0, wide * 3 * px, hh);
   // Beat grid, bars brighter.
   const bl = 60 / t.bpm;
-  const first = Math.ceil((d.pos - (w / 2 / px) / 100 - t.firstBeat) / bl);
+  const start = Math.ceil((pos - (w / 2 / px) / 100 - t.firstBeat) / bl);
   g.fillStyle = tc("text");
-  for (let k = first; ; k++) {
+  for (let k = start; ; k++) {
     const sec = t.firstBeat + k * bl;
     const x = w / 2 + (sec * 100 - center) * px;
     if (x > w) break;
@@ -1030,7 +1121,7 @@ function paintZoom(c: HTMLCanvasElement, wf: Wave | undefined, d: Deck, t: DjTra
     const x0 = w / 2 + (d.loop[0] * 100 - center) * px, x1 = w / 2 + (d.loop[1] * 100 - center) * px;
     g.fillRect(x0, 0, x1 - x0, hh); g.globalAlpha = 1;
   }
-  g.font = `600 10px ${getComputedStyle(c).fontFamily}`;
+  g.font = `600 10px ${font}`; g.textAlign = "left"; g.textBaseline = "alphabetic";
   for (const cue of t.cues) {
     const x = w / 2 + (cue.sec * 100 - center) * px;
     g.fillStyle = cue.n >= 0 ? cueColor(cue.n) : tc("text");
@@ -1041,7 +1132,7 @@ function paintZoom(c: HTMLCanvasElement, wf: Wave | undefined, d: Deck, t: DjTra
 }
 
 // ---------- scripting ----------
-// The DJ side of window.openprodApi. Decks are 0 (A) and 1 (B).
+// The DJ side of window.openprodApi. Decks are 0 (A) to 3 (D). Loading C or D turns on four decks.
 export const djApi = {
   ready: () => setup(),
   tracks: () => dj.tracks.map(({ id, title, artist, bpm, key, keyName, keySource, firstBeat, duration, lufs, format }) => ({ id, title, artist, bpm, key, keyName, keySource, firstBeat, duration, lufs, format })),
@@ -1055,17 +1146,19 @@ export const djApi = {
     return dj.tracks.find((t) => t.id === q || t.title.toLowerCase() === l || `${t.artist} - ${t.title}`.toLowerCase() === l)
       ?? dj.tracks.find((t) => t.title.toLowerCase().startsWith(l));
   },
-  async load(deck: number, q: string) { await setup(); const t = djApi.find(q); if (!t) throw new Error(`No track "${q}" in the library`); await loadToDeck(t, deck); app.render(); return t.id; },
-  play(deck: number) { const d = dj.decks[deck]; if (!d.playing) playDeck(d); app.render(); },
-  pause(deck: number) { dj.decks[deck].pause(); app.render(); },
+  async load(deck: number, q: string) { await setup(); const t = djApi.find(q); if (!t) throw new Error(`No track "${q}" in the library`); if (deck >= dj.decks.length) useDecks(4); await loadToDeck(t, deck); return t.id; },
+  play(deck: number) { const d = dj.decks[deck]; if (!d.playing) playDeck(d); },
+  pause(deck: number) { dj.decks[deck].pause(); },
   seekBeat(deck: number, beat: number) { const d = dj.decks[deck]; if (d.track) d.seek(d.track.firstBeat + beat * d.beatLen); },
   sync(deck: number, on = true) { const d = dj.decks[deck]; if (d.syncLock !== on) toggleSync(d); },
-  master(deck: number | null) { dj.master = deck; app.render(); },
-  xfader(v: number) { dj.xfader = Math.min(1, Math.max(0, v)); applyXfader(); app.render(); },
-  eq(deck: number, band: "low" | "mid" | "high", db: number) { dj.eq[deck][band] = db; dj.decks[deck].setEq(dj.eq[deck]); app.render(); },
-  filter(deck: number, v: number) { dj.filter[deck] = v; dj.decks[deck].setFilter(v); app.render(); },
-  fader(deck: number, v: number) { dj.decks[deck].setFader(v); app.render(); },
-  hotcue(deck: number, n: number) { dj.decks[deck].hotcue(n); app.render(); },
+  master(deck: number | null) { dj.master = deck; refresh(); },
+  xfader(v: number) { move("[Master].crossfader", Math.min(1, Math.max(0, v))); },
+  eq(deck: number, band: "low" | "mid" | "high", db: number) { move(eqId(deck, band), db); },
+  filter(deck: number, v: number) { move(filterId(deck), v); },
+  fader(deck: number, v: number) { move(`[Channel${deck + 1}].volume`, v); },
+  hotcue(deck: number, n: number) { dj.decks[deck].hotcue(n); },
+  decks(n: 2 | 4) { useDecks(n); app.render(); return dj.decks.length; },
+  side(deck: number, side: "left" | "center" | "right") { Controls.set(`[Channel${deck + 1}].orientation_${side}`, 1); },
   automix(bars = 16, targetBeat?: number) { dj.automixBars = bars; startAutomix(targetBeat); },
   get mixing() { return dj.automix ? { phase: dj.automix.phase, bars: dj.automix.bars } : null; },
   state: () => dj.decks.map((d) => ({ track: d.track?.title ?? null, playing: d.playing, bpm: d.bpm, sync: d.syncLock, launch: d.launchReport ? { ...d.launchReport } : null, beat: d.track ? (d.posNow() - d.track.firstBeat) / d.beatLen : 0 })),

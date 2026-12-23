@@ -29,6 +29,12 @@ Open the gear, go to **Recording** and choose **Measure the delay**. Avoid Bluet
 - Plug the device in before opening the page, or reload after plugging it in.
 - Firefox asks for permission through a site add-on prompt the first time.
 
+## No sound in the DJ headphones
+
+- Press **Set up headphones** under the crossfader in the DJ view and choose where the headphones are. Use **Test** to find the right channels.
+- Press the headphone button on the deck, and turn up the headphone level.
+- If the mixer shows only 2 channels, see [The mixer shows only 2 channels](dj.md#the-mixer-shows-only-2-channels).
+
 ## Library instruments do not load
 
 Versilian library instruments stream from a public CDN the first time you load them. Check your connection, then try again. Once loaded they are cached and work offline.

@@ -12,7 +12,7 @@ import { app } from "./ui/app.ts";
 import { SONGS, run } from "./songs/index.ts";
 import { api } from "./api.ts";
 import { finishSong, guide, startGuide } from "./ui/guide.ts";
-import { button, h, toast } from "./ui/dom.ts";
+import { button, h, paint, toast } from "./ui/dom.ts";
 import { introArm, needle, recordEl, ringText } from "./record.ts";
 import { attachEngine } from "./ui/viz.ts";
 import { bridge } from "./ui/files.ts";
@@ -41,6 +41,7 @@ function render() {
   clearAreas();
   root.replaceChildren(shell());
   syncRecords(root);
+  paint();
   if (focused) root.querySelector<HTMLElement>(`[data-control="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   if (caret) {
     const ta = root.querySelector<HTMLTextAreaElement>(".code-in");
@@ -170,8 +171,9 @@ async function start() {
     document.addEventListener("keydown", keys);
     document.addEventListener("keyup", keysUp);
     addEventListener("blur", () => { held.clear(); allNotesOff(); });
-    app.onMidiNote = (pitch, vel, on) => (on ? noteOn(pitch, vel) : noteOff(pitch));
-    app.onMidiCC = (cc, v) => { if (cc === 64) setSustain(v >= 0.5); else if (cc === 123) allNotesOff(); };
+    // While you DJ, an unmapped pad or knob on the mixer must not play the studio's synth.
+    app.onMidiNote = (pitch, vel, on) => { if (!on) noteOff(pitch); else if (app.view !== "dj") noteOn(pitch, vel); };
+    app.onMidiCC = (cc, v) => { if (cc === 64) setSustain(v >= 0.5 && app.view !== "dj"); else if (cc === 123) allNotesOff(); };
     app.midi.onChange = () => app.render();
     // Ask for MIDI quietly when the browser already granted it.
     navigator.permissions?.query({ name: "midi" as PermissionName }).then((s) => { if (s.state === "granted") app.midi.init(); }).catch(() => {});

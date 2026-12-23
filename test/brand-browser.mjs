@@ -17,6 +17,7 @@ test("turntables reflect playback without gating transport or restarting on redr
     page.on("pageerror", e => errors.push(e.message));
     if (mode === "setting") await page.addInitScript(() => localStorage.setItem("openprod-a11y", '{"motion":"reduce"}'));
     await page.goto(server.resolvedUrls.local[0]);
+    await page.getByRole("button", { name: "Start the studio" }).waitFor();
     assert.equal(await page.getByRole("img", { name: "OpenProd" }).count(), 2);
     const arm = page.locator(".ia-arm");
     assert.match(await arm.evaluate(el => el.style.transform), /-19deg/);
@@ -92,15 +93,17 @@ test("turntables reflect playback without gating transport or restarting on redr
         await d.load(0, id);
       });
       const deck = page.locator(".big-btn.play").first();
+      // The decks redraw on the next frame.
+      const pressed = v => page.waitForFunction(x => document.querySelector(".big-btn.play").getAttribute("aria-pressed") === x, v, { timeout: 100 });
       await deck.click();
       assert.equal(await page.evaluate(() => openprodApi.dj.state()[0].playing), true);
-      assert.equal(await deck.getAttribute("aria-pressed"), "true");
+      await pressed("true");
       await page.waitForTimeout(830);
       const rotation = await deck.locator(".needle-disc").evaluate(el => parseFloat(el.style.transform.slice(7)));
       assert.equal(rotation > 0, mode === "normal");
       await deck.click();
       assert.equal(await page.evaluate(() => openprodApi.dj.state()[0].playing), false);
-      assert.equal(await deck.getAttribute("aria-pressed"), "false");
+      await pressed("false");
     }
     assert.deepEqual(errors, []);
     t.diagnostic(JSON.stringify({ width, mode, delay, a, b, end }));

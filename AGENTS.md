@@ -24,7 +24,7 @@ npx openprod mix <a.wav> <b.wav> [--bars 16] [-o mix.wav]
 | `src/songs` | Example songs written as code, one step per part, and the helpers in `build.ts` |
 | `src/dj` | Deck player, analysis (tempo, grid, key, loudness), library, USB and DJ formats |
 | `src/master` | FFT, BS.1770 loudness, limiter, reference matching |
-| `src/io` | MIDI, MIDI files, WAV, AIFF, FLAC, ZIP, DAWproject, OSC client |
+| `src/io` | MIDI and controller mapping, audio outputs, MIDI files, WAV, AIFF, FLAC, ZIP, DAWproject, OSC client |
 | `src/sounds` | Factory sound generators, presets, library catalog, SFZ parser |
 | `src/ui` | Views and widgets, plain DOM through `h()` in `dom.ts` |
 | `src/api.ts` | `window.openprodApi`, the stable scripting surface |

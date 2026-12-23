@@ -196,6 +196,26 @@ export function applyA11y() {
   try { localStorage.setItem(A11Y_KEY, JSON.stringify(a11y)); } catch { /* storage full */ }
 }
 
+// Text that can be read on a color.
+export const textOn = (hex: string) => (luminance(hex) > 0.5 ? "#0b0b0b" : "#ffffff");
+
+// Themes name two deck colors. C and D take the two others in the theme that stand out most from those already used.
+let four: string[] = [];
+export function deckColors() {
+  const a = tc("deckA"), b = tc("deckB");
+  const pool = a11y.vision === "normal" ? (["meterMid", "meterLo", "accent", "warn", "meterHi", "codeNumber", "codeString"] as const).map(tc) : SAFE[a11y.vision].cues;
+  const key = [a, b, ...pool].join();
+  if (key !== fourKey) {
+    fourKey = key;
+    four = [a, b];
+    const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+    const apart = (c: string) => Math.min(...four.map((f) => Math.hypot(...rgb(c).map((v, i) => v - rgb(f)[i]))));
+    while (four.length < 4) four.push(pool.reduce((best, c) => (apart(c) > apart(best) ? c : best)));
+  }
+  return four;
+}
+let fourKey = "";
+
 // Read a theme color for canvas drawing.
 export const tc = (k: keyof ThemeColors) => {
   if (a11y.vision !== "normal") {
@@ -205,5 +225,3 @@ export const tc = (k: keyof ThemeColors) => {
   }
   return current.colors[k];
 };
-export const clipColor = (hue: number, light = 0) => `hsl(${safeHue(hue)} ${current.clipSat}% ${Math.min(92, current.clipLight + light)}%)`;
-export const isLight = () => luminance(current.colors.bg1) > 0.45;

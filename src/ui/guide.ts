@@ -1,7 +1,7 @@
 import { app } from "./app.ts";
 import { button, h, icon } from "./dom.ts";
 import { needle } from "../record.ts";
-import { run, SONGS, type Song } from "../songs/index.ts";
+import { run, type Song } from "../songs/index.ts";
 
 // Revisiting an explanation keeps edits, the transport and pending layers intact.
 export const guide = { song: null as Song | null, at: -1, built: -1, open: false };
@@ -87,12 +87,4 @@ export function guideCard(): HTMLElement | null {
       guide.at < n - 1
         ? button("Next step", () => goto(guide.at + 1), { class: "sm primary" })
         : button("Finish build", () => { guide.open = false; app.view = "arrange"; app.render(); }, { class: "sm primary" })));
-}
-
-export function songMenu(): HTMLElement {
-  return h("div", { class: "song-menu" },
-    ...SONGS.map((s) => h("div", { class: "song-row" },
-      h("div", null, h("b", null, s.name), h("div", { class: "muted xs" }, s.about)),
-      button("Build it step by step", () => startGuide(s), { class: "xs" }),
-      button("Open finished", () => finishSong(s), { class: "xs ghost" }))));
 }

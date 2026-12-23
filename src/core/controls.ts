@@ -1,11 +1,16 @@
 // A flat registry of everything a controller can move. Names follow Mixxx's
 // [Group].key convention so existing Mixxx MIDI mappings can drive OpenProd.
 
-export type Control = { kind: "knob" | "button"; set(v: number): void; label?: string };
+export type Control = {
+  kind: "knob" | "button";
+  set(v: number): void;
+  get?(): number; // where a knob is, 0..1. Endless encoders need it
+  hold?: boolean; // the button does something on release too
+  label?: string;
+};
 
 const controls = new Map<string, Control>(); // registered by on-screen widgets, rebuilt each render
 const base = new Map<string, Control>(); // always available, for controllers while another view is open
-const listeners = new Set<(id: string) => void>();
 
 export const Controls = {
   register(id: string, c: Control) { controls.set(id, c); },
@@ -15,11 +20,13 @@ export const Controls = {
   ids: () => [...new Set([...controls.keys(), ...base.keys()])],
   // Value is 0..1 for knobs, 1 or 0 for button press and release.
   set(id: string, v: number) {
-    const c = controls.get(id) ?? base.get(id);
-    if (!c) return false;
-    c.set(v);
-    for (const l of listeners) l(id);
-    return true;
+    const c = Controls.get(id);
+    c?.set(v);
+    return !!c;
   },
-  onChange(f: (id: string) => void) { listeners.add(f); return () => listeners.delete(f); },
+  // Move a knob from where it is.
+  nudge(id: string, by: number) {
+    const c = Controls.get(id);
+    if (c?.get) c.set(Math.min(1, Math.max(0, c.get() + by)));
+  },
 };

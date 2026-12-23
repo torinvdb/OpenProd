@@ -1,5 +1,4 @@
 export const dbToGain = (db: number) => (db <= -60 ? 0 : Math.pow(10, db / 20));
-export const gainToDb = (g: number) => (g <= 0.000001 ? -120 : 20 * Math.log10(g));
 export const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
